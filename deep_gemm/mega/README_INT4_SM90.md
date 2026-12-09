@@ -9,7 +9,7 @@ It does not requantize the weight scales or expand weights permanently to FP8.
 ## Contract
 
 - SM90; BF16 input staging/output; dynamic per-token K128 FP8 activations.
-- Symmetric INT4 weights, positive finite group scales, group size 128.
+- Symmetric INT4 weights, nonnegative finite group scales, group size 128.
 - L1 checkpoint rows `[gate | up]`; L2 conventional output/input row layout.
 - `packing='compressed-tensors'`: int32 checkpoint words with eight unsigned
   offset-coded nibbles. `packing='signed'`: int8/uint8 bytes with consecutive
