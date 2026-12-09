@@ -49,8 +49,8 @@ def _prepare(weights: Weights, interleave: bool, packing: str) -> Weights:
     if not sf.is_floating_point():
         raise TypeError("INT4 group scales must be floating point")
     sf = sf.float().contiguous()
-    if not bool((torch.isfinite(sf) & (sf > 0)).all().item()):
-        raise ValueError("INT4 group scales must be finite and positive")
+    if not bool((torch.isfinite(sf) & (sf >= 0)).all().item()):
+        raise ValueError("INT4 group scales must be finite and nonnegative")
     if interleave:
         w, sf = _interleave(w), _interleave(sf)
     # A unit supplies the two m64k32 register-A words of one lane. Reorder

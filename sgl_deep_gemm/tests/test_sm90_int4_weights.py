@@ -84,23 +84,35 @@ def test_roundtrip_all_codes_and_scales(packing):
         assert torch.equal(restored, sf)
 
 
-@pytest.mark.parametrize("bad", [0.0, -1.0, float("nan"), float("inf")])
+@pytest.mark.parametrize("bad", [-1.0, float("nan"), float("inf")])
 def test_invalid_scale_rejected(bad):
     w1, w2 = torch.zeros((1, 1024, 256), dtype=torch.int8), torch.zeros(
         (1, 512, 256), dtype=torch.int8
     )
     s1, s2 = torch.ones((1, 1024, 4)), torch.ones((1, 512, 4))
     s1[0, 0, 0] = bad
-    with pytest.raises(ValueError, match="finite and positive"):
+    with pytest.raises(ValueError, match="finite and nonnegative"):
         module.transform_weights_for_fp8_int4_mega_moe_sm90(
             (w1, s1), (w2, s2), packing="signed"
         )
+
+
+def test_zero_scales_preserved():
+    # Zero groups represent zero dequantized weights even with nonzero nibbles.
+    w1 = torch.full((1, 1024, 256), 0x77, dtype=torch.int8)
+    w2 = torch.full((1, 512, 256), -1, dtype=torch.int8)
+    s1, s2 = torch.zeros((1, 1024, 4)), torch.zeros((1, 512, 4))
+    prepared = module.transform_weights_for_fp8_int4_mega_moe_sm90(
+        (w1, s1), (w2, s2), packing="signed"
+    )
+    assert all(torch.count_nonzero(sf).item() == 0 for _, sf in prepared)
 
 
 if __name__ == "__main__":
     torch.set_num_threads(4)
     for packing in ("signed", "compressed-tensors"):
         test_roundtrip_all_codes_and_scales(packing)
-    for bad in (0.0, -1.0, float("nan"), float("inf")):
+    for bad in (-1.0, float("nan"), float("inf")):
         test_invalid_scale_rejected(bad)
+    test_zero_scales_preserved()
     print("6 INT4 weight contract tests passed")

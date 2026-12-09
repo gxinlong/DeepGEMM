@@ -1,5 +1,6 @@
 """Exercise SGLang compressed-tensors loading and routed forward with torchrun."""
 
+import argparse
 from types import SimpleNamespace
 from unittest.mock import patch
 
@@ -20,23 +21,47 @@ from sglang.srt.layers.quantization.compressed_tensors.schemes.compressed_tensor
 
 
 def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument(
+        "--packing",
+        choices=["compressed-tensors", "signed"],
+        default="compressed-tensors",
+    )
+    parser.add_argument("--zero-scales", action="store_true")
+    args = parser.parse_args()
     rank, nr, group = initialize()
     h, i, e, topk = 4096, 1024, 512, 10
     raw = make_weights(e // nr, h, i, 912 + rank)
+    if args.zero_scales:
+        for _, scales in raw:
+            scales[:, ::2, :] = 0
+            scales[:, :, ::7] = 0
+            scales[0] = 0
     experts = torch.nn.Module()
     experts._mega_moe_weights_built = False
     for prefix, (packed, sf) in zip(("w13", "w2"), raw):
-        checkpoint = (packed.view(torch.uint8) ^ 0x88).view(torch.int32)
+        if args.packing == "signed":
+            checkpoint, weight_suffix, scale_suffix = (
+                packed,
+                "_weight",
+                "_weight_scale_inv",
+            )
+        else:
+            checkpoint = (packed.view(torch.uint8) ^ 0x88).view(torch.int32)
+            weight_suffix, scale_suffix = "_weight_packed", "_weight_scale"
         experts.register_parameter(
-            prefix + "_weight_packed",
-            torch.nn.Parameter(checkpoint, requires_grad=False),
+            prefix + weight_suffix, torch.nn.Parameter(checkpoint, requires_grad=False)
         )
         experts.register_parameter(
-            prefix + "_weight_scale",
-            torch.nn.Parameter(sf.clone(), requires_grad=False),
+            prefix + scale_suffix, torch.nn.Parameter(sf.clone(), requires_grad=False)
         )
-    method = CompressedTensorsW4AFP8MoE.__new__(CompressedTensorsW4AFP8MoE)
-    method.num_bits, method.group_size = 4, 128
+    if args.packing == "signed":
+        from sglang.srt.layers.quantization.w4afp8 import W4AFp8MoEMethod
+
+        method = W4AFp8MoEMethod(SimpleNamespace(group_size=128))
+    else:
+        method = CompressedTensorsW4AFP8MoE.__new__(CompressedTensorsW4AFP8MoE)
+        method.num_bits, method.group_size = 4, 128
     with patch(
         "sglang.srt.layers.moe.get_moe_a2a_backend",
         return_value=SimpleNamespace(is_megamoe=lambda: True),
