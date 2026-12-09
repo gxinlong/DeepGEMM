@@ -14,6 +14,7 @@
 
 #include <deep_gemm/common/math.cuh>
 #include <deep_gemm/common/sm90_mxfp4_decode.cuh>
+#include <deep_gemm/common/sm90_int4_decode.cuh>
 #include <deep_gemm/common/tma_copy.cuh>
 #include <deep_gemm/common/utils.cuh>
 #include <deep_gemm/comm/barrier.cuh>
@@ -142,6 +143,7 @@ template <
     // split-K K-range of half 1 in sixteenths (scheduler kSplitKHalf1Sixteenths; 8 = even split)
     uint32_t kSplitKHalf1Sixteenths = 8,
     bool kMXFP4Preexpanded = false,
+    bool kINT4Weights = false,
     uint32_t L1_SHAPE_N = kIntermediateHidden * 2,
     uint32_t L1_SHAPE_K = kHidden,
     uint32_t L2_SHAPE_N = kHidden,
@@ -1839,7 +1841,7 @@ sm90_fp8_fp4_mega_moe_impl(void* y,
             // branch is uniform per expert
             float mxfp4_weight_scale = 1.0f, mxfp4_act_scale_mul = 1.0f;
             constexpr float kMaxSecondaryBeforeX64 = 0x1p121f;
-            if constexpr (kMXFP4Weights) {
+            if constexpr (kMXFP4Weights and not kINT4Weights) {
                 const float secondary = __ldg((block_phase == sched::BlockPhase::Linear1 ? l1_mxfp4_secondary : l2_mxfp4_secondary) +
                                               local_expert_idx);
                 if constexpr (kMXFP4SplitM) {
@@ -1883,10 +1885,11 @@ sm90_fp8_fp4_mega_moe_impl(void* y,
                         for (uint32_t g = 0; g < kNumK32PerBlock; ++ g) {
                             const uint4 w = ptx::ld_shared(reinterpret_cast<const uint4*>(src + g * kGroupBytes));
                             const uint2 lut = sm90_mxfp4_e4m3_lookup((scale_word >> (g * 8u)) & 0xffu);
-                            const uint2 d0 = sm90_mxfp4_reordered_signs_e2m1x8_to_e4m3x8_bits(w.x, lut);
-                            const uint2 d1 = sm90_mxfp4_reordered_signs_e2m1x8_to_e4m3x8_bits(w.y, lut);
-                            const uint2 d2 = sm90_mxfp4_reordered_signs_e2m1x8_to_e4m3x8_bits(w.z, lut);
-                            const uint2 d3 = sm90_mxfp4_reordered_signs_e2m1x8_to_e4m3x8_bits(w.w, lut);
+                            const auto decode = [&](uint32_t v) {
+                                if constexpr (kINT4Weights) return sm90_int4x8_to_e4m3x8_bits(v);
+                                else return sm90_mxfp4_reordered_signs_e2m1x8_to_e4m3x8_bits(v, lut);
+                            };
+                            const uint2 d0 = decode(w.x), d1 = decode(w.y), d2 = decode(w.z), d3 = decode(w.w);
                             ptx::st_shared(dst + (2u * g) * 128u, d0.x, d1.x, d2.x, d3.x);
                             ptx::st_shared(dst + (2u * g + 1u) * 128u, d0.y, d1.y, d2.y, d3.y);
                         }
@@ -1977,10 +1980,17 @@ sm90_fp8_fp4_mega_moe_impl(void* y,
                     const uint32_t word_addr = smem_b_stage0_addr + stage * SMEM_B_SIZE_PER_STAGE + lane_row * 16u + (lane_idx % 4) * 4u;
                     const uint32_t scale_addr = smem_sfb_stage0_addr + stage * SMEM_SFB_SIZE_PER_STAGE + lane_row * 4u;
                     // weight rows lane_row + 64h + 8s
-                    sm90_mxfp4_decode_rs_row<BLOCK_N * 16, 0, 0>(word_addr, scale_addr, frag[0]);
-                    sm90_mxfp4_decode_rs_row<BLOCK_N * 16, 8, 1>(word_addr, scale_addr, frag[0]);
-                    sm90_mxfp4_decode_rs_row<BLOCK_N * 16, 64, 0>(word_addr, scale_addr, frag[1]);
-                    sm90_mxfp4_decode_rs_row<BLOCK_N * 16, 72, 1>(word_addr, scale_addr, frag[1]);
+                    if constexpr (kINT4Weights) {
+                        sm90_int4_decode_rs_row<BLOCK_N * 16, 0, 0>(word_addr, frag[0]);
+                        sm90_int4_decode_rs_row<BLOCK_N * 16, 8, 1>(word_addr, frag[0]);
+                        sm90_int4_decode_rs_row<BLOCK_N * 16, 64, 0>(word_addr, frag[1]);
+                        sm90_int4_decode_rs_row<BLOCK_N * 16, 72, 1>(word_addr, frag[1]);
+                    } else {
+                        sm90_mxfp4_decode_rs_row<BLOCK_N * 16, 0, 0>(word_addr, scale_addr, frag[0]);
+                        sm90_mxfp4_decode_rs_row<BLOCK_N * 16, 8, 1>(word_addr, scale_addr, frag[0]);
+                        sm90_mxfp4_decode_rs_row<BLOCK_N * 16, 64, 0>(word_addr, scale_addr, frag[1]);
+                        sm90_mxfp4_decode_rs_row<BLOCK_N * 16, 72, 1>(word_addr, scale_addr, frag[1]);
+                    }
                 }
             };
 
@@ -2018,10 +2028,17 @@ sm90_fp8_fp4_mega_moe_impl(void* y,
                     const auto promote = [&](const float& s0, const float& s1) {
                         #pragma unroll
                         for (uint32_t i = 0; i < kAccumPerThread / 4; ++ i) {
-                            final_accum[i*4+0] += s0 * accum[i*4+0];
-                            final_accum[i*4+1] += s0 * accum[i*4+1];
-                            final_accum[i*4+2] += s1 * accum[i*4+2];
-                            final_accum[i*4+3] += s1 * accum[i*4+3];
+                            float b0 = 1.0f, b1 = 1.0f;
+                            if constexpr (kINT4Weights) {
+                                const float* sf = reinterpret_cast<const float*>(smem_sfb[stage_idx]);
+                                const uint32_t n = wg_n_offset + i * 8 + col_idx * 2;
+                                b0 = ptx::ld_shared(sf + n);
+                                b1 = ptx::ld_shared(sf + n + 1);
+                            }
+                            final_accum[i*4+0] += (s0 * b0) * accum[i*4+0];
+                            final_accum[i*4+1] += (s0 * b1) * accum[i*4+1];
+                            final_accum[i*4+2] += (s1 * b0) * accum[i*4+2];
+                            final_accum[i*4+3] += (s1 * b1) * accum[i*4+3];
                         }
                     };
                     // one weight scale per expert (L1 gate and up share the L1 secondary); the activation scale carries the x64
@@ -2075,11 +2092,13 @@ sm90_fp8_fp4_mega_moe_impl(void* y,
                             const float s1_hi = ptx::ld_shared(sfa + BLOCK_M + row_offset_r1) * w_scale;
                             issue_wgmma(stage_idx, buf, (BLOCK_K / 2) / WGMMA::K, (BLOCK_K / 2) / WGMMA::K);
                             ptx::warpgroup_wait<0>();
+                            if constexpr (kINT4Weights) promote(s0_hi, s1_hi);
                             release_empty_stage(stage_idx);
-                            promote(s0_hi, s1_hi);
+                            if constexpr (not kINT4Weights) promote(s0_hi, s1_hi);
                         } else {
+                            if constexpr (kINT4Weights) promote(s0_lo, s1_lo);
                             release_empty_stage(stage_idx);
-                            promote(s0_lo, s1_lo);
+                            if constexpr (not kINT4Weights) promote(s0_lo, s1_lo);
                         }
                         if constexpr (kMXFP4ExpandedBuffers == 2) {
                             wg_bar();
@@ -2139,7 +2158,7 @@ sm90_fp8_fp4_mega_moe_impl(void* y,
                             for (uint32_t i = 0; i < kSwapAccum; ++ i)
                                 ptx::warpgroup_fence_operand(acc[0][i]), ptx::warpgroup_fence_operand(acc[1][i]);
                         };
-                        const auto promote = [&](const float* sfa) {
+                        const auto promote = [&](const float* sfa, const uint32_t& sf_stage) {
                             #pragma unroll
                             for (uint32_t i = 0; i < kSwapAccum / 4; ++ i) {
                                 const uint32_t t0 = i * 8 + col_idx * 2, t1 = t0 + 1;
@@ -2147,10 +2166,17 @@ sm90_fp8_fp4_mega_moe_impl(void* y,
                                 const float s1 = t1 < valid_m ? ptx::ld_shared(sfa + t1) * w_scale : 0.0f;
                                 #pragma unroll
                                 for (uint32_t h = 0; h < 2; ++ h) {
-                                    fin[h][i * 4 + 0] += s0 * acc[h][i * 4 + 0];
-                                    fin[h][i * 4 + 1] += s1 * acc[h][i * 4 + 1];
-                                    fin[h][i * 4 + 2] += s0 * acc[h][i * 4 + 2];
-                                    fin[h][i * 4 + 3] += s1 * acc[h][i * 4 + 3];
+                                    float b0 = 1.0f, b1 = 1.0f;
+                                    if constexpr (kINT4Weights) {
+                                        const float* sf = reinterpret_cast<const float*>(smem_sfb[sf_stage]);
+                                        const uint32_t n = wg_n_offset + h * 64 + warp_idx_in_wg * 16 + row_idx;
+                                        b0 = ptx::ld_shared(sf + n);
+                                        b1 = ptx::ld_shared(sf + n + 8);
+                                    }
+                                    fin[h][i * 4 + 0] += (s0 * b0) * acc[h][i * 4 + 0];
+                                    fin[h][i * 4 + 1] += (s1 * b0) * acc[h][i * 4 + 1];
+                                    fin[h][i * 4 + 2] += (s0 * b1) * acc[h][i * 4 + 2];
+                                    fin[h][i * 4 + 3] += (s1 * b1) * acc[h][i * 4 + 3];
                                 }
                             }
                         };
@@ -2220,11 +2246,11 @@ sm90_fp8_fp4_mega_moe_impl(void* y,
                                 ptx::warpgroup_wait<0>();
 
                                 const float* sfa = smem_sfa[stage_idx];
-                                promote(sfa);
+                                promote(sfa, stage_idx);
                                 if (per64) {
                                     issue_rs.template operator()<2, 2>(cur, stage_idx);
                                     ptx::warpgroup_wait<0>();
-                                    promote(sfa + BLOCK_M);
+                                    promote(sfa + BLOCK_M, stage_idx);
                                 }
                                 // the fragments stay allocated until the WGMMA reading them completed
                                 fence_frag(cur);
@@ -2270,11 +2296,11 @@ sm90_fp8_fp4_mega_moe_impl(void* y,
                                     ptx::warpgroup_wait<0>();
 
                                     const float* sfa = smem_sfa[kS];
-                                    promote(sfa);
+                                    promote(sfa, kS);
                                     if (per64) {
                                         issue_rs.template operator()<2, 2, kS>(cur, kS);
                                         ptx::warpgroup_wait<0>();
-                                        promote(sfa + BLOCK_M);
+                                        promote(sfa + BLOCK_M, kS);
                                     }
                                     // the fragments stay allocated until the WGMMA reading them completed
                                     fence_frag(cur);
@@ -2327,11 +2353,11 @@ sm90_fp8_fp4_mega_moe_impl(void* y,
                                     ptx::warpgroup_wait<0>();
 
                                     const float* sfa = smem_sfa[stage_idx];
-                                    promote(sfa);
+                                    promote(sfa, stage_idx);
                                     if (per64) {
                                         issue_rs.template operator()<2, 2>(frag0, stage_idx);
                                         ptx::warpgroup_wait<0>();
-                                        promote(sfa + BLOCK_M);
+                                        promote(sfa + BLOCK_M, stage_idx);
                                     }
                                     fence_frag(frag0);
                                     release_empty_stage(stage_idx);
@@ -2366,13 +2392,13 @@ sm90_fp8_fp4_mega_moe_impl(void* y,
 
                             const float* sfa = smem_sfa[stage_idx];
                             if (per64) {
-                                promote(sfa);
+                                promote(sfa, stage_idx);
                                 issue(stage_idx, buf, (BLOCK_K / 2) / SwapWGMMA::K, (BLOCK_K / 2) / SwapWGMMA::K);
                                 ptx::warpgroup_wait<0>();
-                                promote(sfa + BLOCK_M);
+                                promote(sfa + BLOCK_M, stage_idx);
                                 release_empty_stage(stage_idx);
                             } else {
-                                promote(sfa);
+                                promote(sfa, stage_idx);
                                 release_empty_stage(stage_idx);
                             }
 

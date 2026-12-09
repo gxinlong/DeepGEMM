@@ -59,6 +59,7 @@ public:
         int l2_act_sf_k;
         bool pdl;
         bool pull_eager_publish;
+        bool int4_weights;
 
         // Tensormaps for activations and weights. Weight scale factors use
         // block (128, 128) quantization and are loaded by the math warpgroup
@@ -93,6 +94,7 @@ using namespace deep_gemm;
 
 static void __instantiate_kernel() {{
     auto ptr = reinterpret_cast<void*>(&sm90_fp8_fp4_mega_moe_impl<
+        {},
         {},
         {},
         {},
@@ -179,7 +181,8 @@ static void __instantiate_kernel() {{
     args.config.mxfp4_swap_ab ? "true" : "false",
     args.config.split_k_max_tokens,
     args.config.split_k_half1_sixteenths,
-    args.config.mxfp4_preexpanded ? "true" : "false");
+    args.config.mxfp4_preexpanded ? "true" : "false",
+    args.int4_weights ? "true" : "false");
         // Metadata collection by CTA0 is validated for this bounded EP8 Flash shape.
         // num_tokens_bound must cover the local row count on every peer.
         const int dispatch_cta_rows = (args.config.num_dispatch_threads / 32) * (32 / args.num_topk);
@@ -246,7 +249,8 @@ static void sm90_fp8_fp4_mega_moe(
     const std::optional<std::tuple<torch::Tensor, torch::Tensor, torch::Tensor, torch::Tensor>>& mxfp4_scales = std::nullopt,
     // MXFP4: the caller's split-K hint (one global token; heuristics get_mega_moe_config_sm90_fp8_fp4)
     const bool& split_k_hint = false,
-    const bool& mxfp4_preexpanded = false
+    const bool& mxfp4_preexpanded = false,
+    const bool& int4_weights = false
 ) {
     const bool mxfp4_weights = mxfp4_scales.has_value();
     // Tiled MXFP4 weights select decode modes 3..7; row-major weights keep modes 0..2.
@@ -269,6 +273,8 @@ static void sm90_fp8_fp4_mega_moe(
         num_max_tokens_per_rank, num_tokens, num_topk,
         hidden, intermediate_hidden, num_padded_sf_pool_tokens, l2_act_sf_gran_k,
         num_ring_tokens, num_tokens_bound, l2_lag_encoded, mxfp4_weights, mxfp4_tiled, split_k_hint, mxfp4_preexpanded);
+    DG_HOST_ASSERT(not int4_weights or (config.block_m == 64 and config.mxfp4_decode_mode >= 4 and
+        config.mxfp4_swap_ab and l2_act_sf_gran_k == 128 and not split_k_hint and not mxfp4_preexpanded));
     // Register-A instances declare the compile-time stage loop for both GEMMs.
     // Reject an empty round before JIT kernel instantiation hits its static assertion.
     if (mxfp4_weights and config.mxfp4_swap_ab and config.mxfp4_decode_mode >= 4 and
@@ -461,6 +467,7 @@ static void sm90_fp8_fp4_mega_moe(
         .l2_act_sf_k = kL2ActsSFGranK,
         .pdl = pdl,
         .pull_eager_publish = pull_eager_publish,
+        .int4_weights = int4_weights,
         .tensor_map_l1_acts = tensor_map_l1_acts,
         .tensor_map_l1_acts_sf = tensor_map_l1_acts_sf,
         .tensor_map_l1_weights = tensor_map_l1_weights,
@@ -470,9 +477,9 @@ static void sm90_fp8_fp4_mega_moe(
         .tensor_map_l2_acts_sf = tensor_map_l2_acts_sf,
         .tensor_map_l2_weights = tensor_map_l2_weights,
         .l2_weights_sf = mxfp4_weights ? nullptr : l2_weights_sf.data_ptr<float>(),
-        .l1_mxfp4_sfb = mxfp4_weights ? std::get<0>(*mxfp4_scales).data_ptr<uint8_t>() : nullptr,
+        .l1_mxfp4_sfb = mxfp4_weights ? static_cast<const uint8_t*>(std::get<0>(*mxfp4_scales).data_ptr()) : nullptr,
         .l1_mxfp4_secondary = mxfp4_weights ? std::get<1>(*mxfp4_scales).data_ptr<float>() : nullptr,
-        .l2_mxfp4_sfb = mxfp4_weights ? std::get<2>(*mxfp4_scales).data_ptr<uint8_t>() : nullptr,
+        .l2_mxfp4_sfb = mxfp4_weights ? static_cast<const uint8_t*>(std::get<2>(*mxfp4_scales).data_ptr()) : nullptr,
         .l2_mxfp4_secondary = mxfp4_weights ? std::get<3>(*mxfp4_scales).data_ptr<float>() : nullptr,
         .l1_mxfp4_tiled_w = mxfp4_tiled ? static_cast<const uint8_t*>(l1_weights.data_ptr()) : nullptr,
         .l2_mxfp4_tiled_w = mxfp4_tiled ? static_cast<const uint8_t*>(l2_weights.data_ptr()) : nullptr,

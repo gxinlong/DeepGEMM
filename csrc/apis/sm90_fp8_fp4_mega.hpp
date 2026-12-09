@@ -317,7 +317,8 @@ static void sm90_fp8_mxfp4_mega_moe(
     const int& l2_lag_encoded,
     const int& l2_act_sf_gran_k,
     // the caller's hint that this call is a decode step of one global token (selects the split-K instance; any routing stays correct)
-    const bool& split_k_hint
+    const bool& split_k_hint,
+    const bool& int4_weights = false
 ) {
     const auto [l1_weights, l1_sfb, l1_secondary] = l1_weights_tuple;
     const auto [l2_weights, l2_sfb, l2_secondary] = l2_weights_tuple;
@@ -329,7 +330,7 @@ static void sm90_fp8_mxfp4_mega_moe(
     DG_HOST_ASSERT(y.is_cuda() and y.dim() == 2 and y.scalar_type() == torch::kBFloat16 and y.is_contiguous());
     const auto num_tokens = static_cast<int>(y.size(0));
     const auto [rm, rn, rk] = recipe;
-    if (rm != 1 or rn != 1 or rk != 32)
+    if (rm != 1 or rn != 1 or rk != (int4_weights ? 128 : 32))
         DG_HOST_UNREACHABLE("SM90 MXFP4 MegaMoE requires recipe=(1, 1, 32)");
     if (activation != "swiglu")
         DG_HOST_UNREACHABLE("SM90 MXFP4 MegaMoE supports the swiglu activation only");
@@ -340,6 +341,7 @@ static void sm90_fp8_mxfp4_mega_moe(
     // Both weights use the same layout: packed int8 [E, N, K/2], tiled int8
     // [E, N/256, K/128, 16384], or preexpanded FP8 [E, N/256, K/128, 32768].
     const bool tiled = l1_weights.dim() == 4;
+    DG_HOST_ASSERT(not int4_weights or (tiled and num_tokens <= 256 and l2_act_sf_gran_k == 128));
     const bool preexpanded = l1_weights.scalar_type() == torch::kFloat8_e4m3fn;
     DG_HOST_ASSERT(not preexpanded or tiled);
     for (const auto* w: {&l1_weights, &l2_weights}) {
@@ -368,14 +370,18 @@ static void sm90_fp8_mxfp4_mega_moe(
     // Relative UE8M0 SFB: uint8, public shape [E, N, K/32], contiguous (physical [E, K/128, N, 4])
     const auto check_sfb = [&](const torch::Tensor& sfb, const int& n, const int& k) {
         DG_HOST_ASSERT(sfb.is_cuda() and sfb.device() == y.device());
-        DG_HOST_ASSERT(sfb.scalar_type() == torch::kUInt8 and sfb.is_contiguous());
-        DG_HOST_ASSERT(sfb.dim() == 3 and sfb.size(0) == num_experts_per_rank and sfb.size(1) == n and sfb.size(2) == k / 32);
+        DG_HOST_ASSERT(sfb.is_contiguous() and sfb.dim() == 3 and sfb.size(0) == num_experts_per_rank);
+        if (int4_weights) {
+            DG_HOST_ASSERT(sfb.scalar_type() == torch::kFloat and sfb.size(1) == k / 128 and sfb.size(2) == n);
+        } else {
+            DG_HOST_ASSERT(sfb.scalar_type() == torch::kUInt8 and sfb.size(1) == n and sfb.size(2) == k / 32);
+        }
         // 16-byte aligned bulk copies of [BLOCK_N] u32 words
         DG_HOST_ASSERT(reinterpret_cast<uintptr_t>(sfb.data_ptr()) % 16 == 0);
     };
     check_sfb(l1_sfb, intermediate_hidden * 2, hidden);
     check_sfb(l2_sfb, hidden, intermediate_hidden);
-    for (const auto* sec: {&l1_secondary, &l2_secondary}) {
+    if (not int4_weights) for (const auto* sec: {&l1_secondary, &l2_secondary}) {
         DG_HOST_ASSERT(sec->is_cuda() and sec->device() == y.device());
         DG_HOST_ASSERT(sec->scalar_type() == torch::kFloat and sec->is_contiguous());
         DG_HOST_ASSERT(sec->dim() == 1 and sec->size(0) == num_experts_per_rank);
@@ -420,7 +426,7 @@ static void sm90_fp8_mxfp4_mega_moe(
                             num_ring_tokens, l2_act_sf_gran_k,
                             activation_clamp, fast_math,
                             num_tokens_bound, l2_lag_encoded,
-                            std::make_tuple(l1_sfb, l1_secondary, l2_sfb, l2_secondary), split_k_hint, preexpanded);
+                            std::make_tuple(l1_sfb, l1_secondary, l2_sfb, l2_secondary), split_k_hint, preexpanded, int4_weights);
 
     if (deep_jit::get_env<int>("DG_COMM_KERNEL_DEBUG"))
         sym_buffer.zero_();
