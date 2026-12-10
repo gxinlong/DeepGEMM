@@ -854,49 +854,48 @@ sm90_fp8_fp4_mega_moe_impl(void* y,
             }
         };
 
-        // Count tokens per expert
-        read_topk_idx([&](const uint32_t& token_topk_idx, const int& expert_idx) {
-            atomicAdd_block(smem_expert_count + expert_idx, 1);
-        });
-        ptx::sync_aligned(kNumDispatchThreads, kDispatchBarrierIdx);
+        // CTA0 starts from zero shared counts and assigns source slots in one
+        // pass. Its final slot counters are the complete expert histogram.
+        if (not int4_head_only) {
+            // Count tokens per expert
+            read_topk_idx([&](const uint32_t& token_topk_idx, const int& expert_idx) {
+                atomicAdd_block(smem_expert_count + expert_idx, 1);
+            });
+            ptx::sync_aligned(kNumDispatchThreads, kDispatchBarrierIdx);
 
-#if defined(DG_SM90_ROUTED_HEADONLY)
-        static_assert(kMXFP4Weights and layout::SM90FP8FP4Workspace::kHeadLL);
-#endif
-        // Stake out per-expert SM offsets via global atomic
-        #pragma unroll
-        for (uint32_t i = thread_idx; i < kNumExperts; i += kNumDispatchThreads) {
-            if (int4_head_only) {
-                if (sm_idx == 0) {
-                    *workspace.get_expert_send_count_ptr(i) = static_cast<uint64_t>(smem_expert_count[i]);
-                    smem_expert_count[i] = 0;
+    #if defined(DG_SM90_ROUTED_HEADONLY)
+            static_assert(kMXFP4Weights and layout::SM90FP8FP4Workspace::kHeadLL);
+    #endif
+            // Stake out per-expert SM offsets via global atomic
+            #pragma unroll
+            for (uint32_t i = thread_idx; i < kNumExperts; i += kNumDispatchThreads) {
+    #if defined(DG_SM90_ROUTED_HEADONLY)
+                // Every local source row belongs to CTA0. Offsets start at zero;
+                // system release of counts still follows source-index stores.
+                if (num_tokens <= kNumDispatchWarps * kNumTokensPerWarp) {
+                    if (sm_idx == 0) {
+                        *workspace.get_expert_send_count_ptr(i) =
+                            static_cast<uint64_t>(smem_expert_count[i]);
+                        smem_expert_count[i] = 0;
+                    }
+                } else
+    #endif
+                if constexpr (kMXFP4Weights) {
+                    // only the low word (token count) is read (SM0's publish below); an expert this CTA sends nothing to needs no slot
+                    // offset, so its contended atomic is skipped (decode: ~all of the 78 x kNumExperts atomics)
+                    const uint32_t count = smem_expert_count[i];
+                    if (count != 0)
+                        smem_expert_count[i] = static_cast<uint32_t>(
+                            ptx::atomic_add(workspace.get_expert_send_count_ptr(i), (1ull << 32) | static_cast<uint64_t>(count)));
+                } else {
+                const uint64_t send_value = (1ull << 32) | static_cast<uint64_t>(smem_expert_count[i]);
+                smem_expert_count[i] = static_cast<uint32_t>(
+                    ptx::atomic_add(workspace.get_expert_send_count_ptr(i), send_value));
                 }
-            } else
-#if defined(DG_SM90_ROUTED_HEADONLY)
-            // Every local source row belongs to CTA0. Offsets start at zero;
-            // system release of counts still follows source-index stores.
-            if (num_tokens <= kNumDispatchWarps * kNumTokensPerWarp) {
-                if (sm_idx == 0) {
-                    *workspace.get_expert_send_count_ptr(i) =
-                        static_cast<uint64_t>(smem_expert_count[i]);
-                    smem_expert_count[i] = 0;
-                }
-            } else
-#endif
-            if constexpr (kMXFP4Weights) {
-                // only the low word (token count) is read (SM0's publish below); an expert this CTA sends nothing to needs no slot
-                // offset, so its contended atomic is skipped (decode: ~all of the 78 x kNumExperts atomics)
-                const uint32_t count = smem_expert_count[i];
-                if (count != 0)
-                    smem_expert_count[i] = static_cast<uint32_t>(
-                        ptx::atomic_add(workspace.get_expert_send_count_ptr(i), (1ull << 32) | static_cast<uint64_t>(count)));
-            } else {
-            const uint64_t send_value = (1ull << 32) | static_cast<uint64_t>(smem_expert_count[i]);
-            smem_expert_count[i] = static_cast<uint32_t>(
-                ptx::atomic_add(workspace.get_expert_send_count_ptr(i), send_value));
             }
+            ptx::sync_aligned(kNumDispatchThreads, kDispatchBarrierIdx);
+
         }
-        ptx::sync_aligned(kNumDispatchThreads, kDispatchBarrierIdx);
 
         // Write source token-topk indices to remote ranks
         read_topk_idx([&](const uint32_t& token_topk_idx, const int& expert_idx) {
@@ -907,11 +906,22 @@ sm90_fp8_fp4_mega_moe_impl(void* y,
             *sym_buffer.map(dst_ptr, dst_rank_idx) = token_topk_idx;
         });
 
-        // The routing counts are dead from here on (last readers: the slot allocations above, complete in both dispatch warps past
-        // this barrier). Their region is the head of the tile table: mark every entry "not published" and release the A/B loader
-        // warps, which wait on this barrier before their first table access; the math warpgroups are ordered behind it by
-        // kDispatchWithEpilogueBarrierIdx.
         ptx::sync_aligned(kNumDispatchThreads, kDispatchBarrierIdx);
+        if (int4_head_only) {
+            if (sm_idx == 0) {
+                #pragma unroll
+                for (uint32_t i = thread_idx; i < kNumExperts; i += kNumDispatchThreads) {
+                    *sym_buffer.map(workspace.get_expert_recv_count_ptr(sym_buffer.rank_idx, i % kNumExpertsPerRank),
+                                    i / kNumExpertsPerRank) = ptx::ld_shared(smem_expert_count + i);
+                }
+            }
+            // Every histogram read precedes aliasing this storage as tile table.
+            // The later system release flag publishes both indices and counts.
+            ptx::sync_aligned(kNumDispatchThreads, kDispatchBarrierIdx);
+        }
+        // Source-index allocation and all histogram reads are complete. Reuse
+        // the count region as the published tile table, with the original
+        // loader/math rendezvous and count-release protocol unchanged.
         for (uint32_t i = thread_idx; i < kNumTileTableEntries; i += kNumDispatchThreads)
             ptx::st_shared(tile_table + i, 0xffffffffu, 0xffffffffu);
         ptx::sync_aligned(kNumDispatchWithLoadersThreads, kDispatchWithLoadersBarrierIdx);
@@ -929,7 +939,7 @@ sm90_fp8_fp4_mega_moe_impl(void* y,
             [=]() { ptx::sync_aligned(kNumDispatchThreads, kDispatchBarrierIdx); }
         );
 
-        if (sm_idx == 0) {
+        if (sm_idx == 0 and not int4_head_only) {
             {
                 // loads first, then the
                 // recv-count stores; no sum atomics -- the release flag below publishes the counts
@@ -5104,11 +5114,60 @@ sm90_fp8_fp4_mega_moe_impl(void* y,
         } else {
             // NVLink barrier first: signals remote ranks that this rank's GEMM
             // outputs (NVLink scatter targets) are fully written.
+            if constexpr (kINT4SmallDecode) {
+                // Slot3 is unused by the ordinary dispatch, math and tail-ticket
+                // protocols. One acquire/release RMW per CTA forms a cumulative
+                // publication chain, including every math thread's scatter.
+                ptx::sync_aligned(kNumEpilogueThreads, kEpilogueFullBarrierIdx);
+                if (epilogue_warp_idx == 0) {
+                    auto* arrivals = workspace.template get_grid_sync_count_ptr<3>();
+                    auto* counter = workspace.get_nvl_barrier_counter_ptr();
+                    uint32_t status = 0, ticket = 0;
+                    if (lane_idx == 0) {
+                        status = ptx::ld_relaxed_sys(counter) & 3u;
+                        ticket = ptx::atomic_add_acq_rel(arrivals, 1u);
+                    }
+                    status = __shfl_sync(0xffffffffu, status, 0);
+                    ticket = __shfl_sync(0xffffffffu, ticket, 0);
+                    const uint32_t signal_phase = status & 1u, signal_sign = status >> 1;
+                    auto* signal = workspace.get_nvl_barrier_signal_ptr(signal_phase);
+                    // The final ticket implies that all leaders already read
+                    // this generation. Only that CTA resets the arrival word
+                    // and advances the shared NVLink generation.
+                    if (ticket == kNumSMs - 1) {
+                        if (lane_idx == 0) {
+                            *arrivals = 0;
+                            ptx::red_add(counter, 1u);
+                        }
+                        __syncwarp();
+                        if (lane_idx < kNumRanks)
+                            ptx::red_add_rel_sys(sym_buffer.map(signal, lane_idx), signal_sign ? -1 : 1);
+                        __syncwarp();
+                    }
+                    if (lane_idx == 0) {
+                        const int target = signal_sign ? 0 : static_cast<int>(kNumRanks);
+                        const auto start_clock = clock64();
+                        bool timed_out = false;
+                        while (ptx::ld_acq_sys(signal) != target) {
+                            if (clock64() - start_clock >= comm::kNumTimeoutCycles) {
+                                timed_out = true;
+                                break;
+                            }
+                        }
+                        DG_TRAP_ONLY_DEVICE_ASSERT(not timed_out);
+                    }
+                    __syncwarp();
+                }
+                // Each CTA acquires the same completion word before releasing
+                // its math threads into combine and the dispatch cleanup.
+                ptx::sync_aligned(kNumEpilogueThreads, kEpilogueFullBarrierIdx);
+            } else {
             comm::nvlink_barrier<kNumRanks, kNumSMs, kNumEpilogueThreads,
                                  kEpilogueGridSyncIndex, kBeforeCombineReduceBarrierTag>(
                 workspace, sym_buffer, sm_idx, epilogue_thread_idx,
                 [&]() { ptx::sync_aligned(kNumEpilogueThreads, kEpilogueFullBarrierIdx); }
             );
+            }
         }
 
         // Sync with dispatch (paired with dispatch's pre-cleanup sync) so that
