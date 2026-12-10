@@ -230,6 +230,9 @@ sm90_fp8_fp4_mega_moe_impl(void* y,
     }
 
     // =====================================================================
+    // The host selects six stages only for the global four-token bound.
+    constexpr bool kINT4AdaptiveA = kINT4SmallDecode and kNumStages == 6;
+
     // Workspaces and symmetric buffer slicing
     // =====================================================================
     constexpr uint32_t SF_BLOCK_M = math::constexpr_align(BLOCK_M, 128u);
@@ -244,6 +247,10 @@ sm90_fp8_fp4_mega_moe_impl(void* y,
     constexpr bool kRingCoversFullPool = kNumRingTokens >= kNumMaxPoolTokens;
     // early combine (see the template parameter)
     constexpr bool kEarlyCombine = kEarlyCombineMode != 0;
+    // Coupled to the opaque tile encoding selected by mega/int4.py.
+    constexpr bool kINT4OffsetEncoding = kINT4Weights and kHidden == 4096 and
+        kIntermediateHidden == 1024 and kNumExpertsPerRank == 64;
+
     // mode 1: the source side publishes the flags and the math warps combine their flagged tokens while they wait in the tag-2
     // all-rank barrier (warp 0 drives the barrier alone; the dispatch warps' pre-cleanup rendezvous is the stop flag), see COMBINE
     constexpr bool kEarlyCombinePublish = kEarlyCombineMode == 1;
@@ -480,7 +487,7 @@ sm90_fp8_fp4_mega_moe_impl(void* y,
     constexpr uint32_t SMEM_EXPERT_COUNT_BYTES = kNumExperts * sizeof(uint32_t);
     constexpr uint32_t SMEM_SEND_BUFFER_SIZE =
         math::constexpr_align(fp8_token_layout.get_num_bytes() * kNumDispatchWarps, kSharedMemoryAlignment);
-    constexpr uint32_t SMEM_A_SIZE_PER_STAGE = LOAD_BLOCK_M * BLOCK_K * sizeof(a_dtype_t);
+    constexpr uint32_t SMEM_A_SIZE_PER_STAGE = (kINT4AdaptiveA ? 8u : LOAD_BLOCK_M) * BLOCK_K * sizeof(a_dtype_t);
     // MXFP4: a B stage holds the packed E2M1 bytes (K/2 per row, TMA SWIZZLE_64B); the FP8 path keeps the full E4M3 tile
     constexpr uint32_t SMEM_B_SIZE_PER_STAGE = kMXFP4Weights and not kMXFP4Preexpanded ? LOAD_BLOCK_N * BLOCK_K / 2 : LOAD_BLOCK_N * BLOCK_K * sizeof(b_dtype_t);
     // MXFP4 expanded E4M3 B tile (SWIZZLE_128B, the layout the FP8 TMA writes): one per CTA, each split-N warpgroup decodes and
@@ -536,11 +543,16 @@ sm90_fp8_fp4_mega_moe_impl(void* y,
     DG_STATIC_ASSERT(SMEM_A_OFFSET % 1024 == 0 and SMEM_B_SIZE_PER_STAGE % 1024 == 0,
                      "A / B stages must keep the 1024 B alignment of the 128 B (64 B) swizzle atoms");
     auto smem_expanded_b = math::advance_ptr<b_dtype_t>(smem_gemm_base, SMEM_CD_SIZE);
-    auto smem_a = utils::PatternVisitor([=](const uint32_t& i) {
-        return math::advance_ptr<a_dtype_t>(smem_gemm_base, SMEM_A_OFFSET + i * SMEM_A_SIZE_PER_STAGE);
+    uint32_t active_stages = kNumStages;
+    uint32_t active_a_bytes = SMEM_A_SIZE_PER_STAGE;
+    DG_STATIC_ASSERT(not kINT4AdaptiveA or
+        4u * (LOAD_BLOCK_M * BLOCK_K + SMEM_B_SIZE_PER_STAGE) <=
+        kNumStages * (SMEM_A_SIZE_PER_STAGE + SMEM_B_SIZE_PER_STAGE), "adaptive hot layout must fit");
+    auto smem_a = utils::PatternVisitor([&](const uint32_t& i) {
+        return math::advance_ptr<a_dtype_t>(smem_gemm_base, SMEM_A_OFFSET + i * active_a_bytes);
     });
-    auto smem_b = utils::PatternVisitor([=](const uint32_t& i) {
-        return math::advance_ptr<b_dtype_t>(smem_gemm_base, SMEM_A_OFFSET + kNumStages * SMEM_A_SIZE_PER_STAGE + i * SMEM_B_SIZE_PER_STAGE);
+    auto smem_b = utils::PatternVisitor([&](const uint32_t& i) {
+        return math::advance_ptr<b_dtype_t>(smem_gemm_base, SMEM_A_OFFSET + active_stages * active_a_bytes + i * SMEM_B_SIZE_PER_STAGE);
     });
     auto sf_start_ptr = math::advance_ptr<uint8_t>(smem_gemm_base,
         SMEM_A_OFFSET + kNumStages * (SMEM_A_SIZE_PER_STAGE + SMEM_B_SIZE_PER_STAGE));
@@ -620,6 +632,17 @@ sm90_fp8_fp4_mega_moe_impl(void* y,
         math::constexpr_align<uint32_t>(kNumDispatchWarps * kPullPublishBatch * sizeof(uint32_t), 16u) : 0u;
     DG_STATIC_ASSERT(SMEM_PULL_PENDING_OFFSET + SMEM_PULL_PENDING_SIZE <= 232448u, "SM90 MegaMoE smem layout overflows (pull pending list)");
     auto smem_pull_pending = reinterpret_cast<uint32_t*>(smem_buffer + SMEM_PULL_PENDING_OFFSET);
+    DG_STATIC_ASSERT(not kINT4AdaptiveA or (not kEarlyCombine and kPullPublishBatch == 1 and
+        SMEM_PULL_PENDING_OFFSET + 16u <= 232448u), "adaptive layout flag needs unused tail storage");
+    auto* adaptive_small = smem_pull_pending;
+    const auto select_layout = [&]() {
+        if constexpr (kINT4AdaptiveA) {
+            const uint32_t small = ptx::ld_acquire_cta_shared(adaptive_small);
+            active_stages = small ? kNumStages : 4u;
+            active_a_bytes = (small ? 8u : LOAD_BLOCK_M) * BLOCK_K;
+        }
+    };
+
 
     // Release a pipeline stage toward every CTA whose producer writes into it.
     auto release_empty_stage = [&](const uint32_t& stage_idx) {
@@ -719,7 +742,7 @@ sm90_fp8_fp4_mega_moe_impl(void* y,
     uint32_t stage_idx = 0, phase = 0;
     auto advance_pipeline = [&](uint32_t& k_block_idx) {
         ++ k_block_idx;
-        stage_idx = stage_idx == kNumStages - 1 ? 0 : stage_idx + 1;
+        stage_idx = stage_idx == active_stages - 1 ? 0 : stage_idx + 1;
         phase ^= stage_idx == 0;
     };
 
@@ -1399,6 +1422,7 @@ sm90_fp8_fp4_mega_moe_impl(void* y,
                                        const uint32_t& local_expert_idx,
                                        const uint32_t& num_k_blocks,
                                        const uint32_t& m_block_idx, const uint32_t& n_block_idx) {
+            select_layout();
             const auto tensor_map_a_ptr = block_phase == sched::BlockPhase::Linear2
                 ? &tensor_map_l2_acts : &tensor_map_l1_acts;
             const auto tensor_map_sfa_ptr = block_phase == sched::BlockPhase::Linear2
@@ -1530,6 +1554,7 @@ sm90_fp8_fp4_mega_moe_impl(void* y,
                                    const uint32_t& local_expert_idx,
                                    const uint32_t& num_k_blocks,
                                    const uint32_t& m_block_idx, const uint32_t& n_block_idx) {
+            select_layout();
             const auto tensor_map_b_ptr =
                 block_phase == sched::BlockPhase::Linear2 ? &tensor_map_l2_weights : &tensor_map_l1_weights;
 
@@ -1622,6 +1647,16 @@ sm90_fp8_fp4_mega_moe_impl(void* y,
             }
         };
         // MXFP4 split-M: the swap / half tail tiles (last m-blocks of at most 96 rows) end the dynamic tail (see the scheduler)
+        if constexpr (kINT4AdaptiveA) {
+            scheduler.fetch_expert_recv_count();
+            uint32_t max_rows = 0;
+            #pragma unroll
+            for (uint32_t i = 0; i < kNumExpertsPerLane; ++i)
+                max_rows = max(max_rows, scheduler.stored_num_tokens_per_expert[i]);
+            max_rows = __reduce_max_sync(0xffffffffu, max_rows);
+            if (lane_idx == 0) ptx::st_release_cta_shared(adaptive_small, uint32_t(max_rows <= 8));
+            __syncwarp();
+        }
         scheduler.template for_each_block_publish_dynamic_tail<kClusterSize, kMXFP4SplitM>(
             tile_table, workspace.template get_grid_sync_count_ptr<kTailCounterGridSyncIndex>(),
             kClusterSize > 1 ? cute::block_rank_in_cluster() : 0u, kNumTileTableEntries, process_b_block);
@@ -1717,6 +1752,7 @@ sm90_fp8_fp4_mega_moe_impl(void* y,
                                       const uint32_t& local_expert_idx,
                                       const uint32_t& num_k_blocks,
                                       const uint32_t& m_block_idx, const uint32_t& n_block_idx) CUTLASS_LAMBDA_FUNC_INLINE {
+            select_layout();
             const uint32_t valid_m = scheduler.template get_valid_m<false>();
             const uint32_t pool_block_idx = scheduler.get_current_pool_block_offset() + m_block_idx;
             const uint32_t ring_block_idx = get_ring_block_idx(pool_block_idx);
@@ -1861,7 +1897,7 @@ sm90_fp8_fp4_mega_moe_impl(void* y,
                     return mma::sm90::make_smem_desc(kMXFP4Weights ? smem_expanded_b : smem_b[0], 1);
             }();
             auto smem_desc_a = [&](const uint32_t& stage, const uint32_t& byte_offset) {
-                return mma::sm90::advance_smem_desc(desc_a_stage0, stage * SMEM_A_SIZE_PER_STAGE + byte_offset);
+                return mma::sm90::advance_smem_desc(desc_a_stage0, stage * active_a_bytes + byte_offset);
             };
             auto smem_desc_b = [&](const uint32_t& stage, const uint32_t& byte_offset) {
                 if constexpr (kMXFP4Weights and not kMXFP4Preexpanded)
@@ -1921,7 +1957,7 @@ sm90_fp8_fp4_mega_moe_impl(void* y,
                             const uint4 w = ptx::ld_shared(reinterpret_cast<const uint4*>(src + g * kGroupBytes));
                             const uint2 lut = sm90_mxfp4_e4m3_lookup((scale_word >> (g * 8u)) & 0xffu);
                             const auto decode = [&](uint32_t v) {
-                                if constexpr (kINT4Weights) return sm90_int4x8_to_e4m3x8_bits(v);
+                                if constexpr (kINT4Weights) return sm90_int4x8_to_e4m3x8_bits<kINT4OffsetEncoding>(v);
                                 else return sm90_mxfp4_reordered_signs_e2m1x8_to_e4m3x8_bits(v, lut);
                             };
                             const uint2 d0 = decode(w.x), d1 = decode(w.y), d2 = decode(w.z), d3 = decode(w.w);
@@ -2016,10 +2052,10 @@ sm90_fp8_fp4_mega_moe_impl(void* y,
                     const uint32_t scale_addr = smem_sfb_stage0_addr + stage * SMEM_SFB_SIZE_PER_STAGE + lane_row * 4u;
                     // weight rows lane_row + 64h + 8s
                     if constexpr (kINT4Weights) {
-                        sm90_int4_decode_rs_row<BLOCK_N * 16, 0, 0>(word_addr, frag[0]);
-                        sm90_int4_decode_rs_row<BLOCK_N * 16, 8, 1>(word_addr, frag[0]);
-                        sm90_int4_decode_rs_row<BLOCK_N * 16, 64, 0>(word_addr, frag[1]);
-                        sm90_int4_decode_rs_row<BLOCK_N * 16, 72, 1>(word_addr, frag[1]);
+                        sm90_int4_decode_rs_row<BLOCK_N * 16, 0, 0, kINT4OffsetEncoding>(word_addr, frag[0]);
+                        sm90_int4_decode_rs_row<BLOCK_N * 16, 8, 1, kINT4OffsetEncoding>(word_addr, frag[0]);
+                        sm90_int4_decode_rs_row<BLOCK_N * 16, 64, 0, kINT4OffsetEncoding>(word_addr, frag[1]);
+                        sm90_int4_decode_rs_row<BLOCK_N * 16, 72, 1, kINT4OffsetEncoding>(word_addr, frag[1]);
                     } else {
                         sm90_mxfp4_decode_rs_row<BLOCK_N * 16, 0, 0>(word_addr, scale_addr, frag[0]);
                         sm90_mxfp4_decode_rs_row<BLOCK_N * 16, 8, 1>(word_addr, scale_addr, frag[0]);
@@ -2110,7 +2146,7 @@ sm90_fp8_fp4_mega_moe_impl(void* y,
                         if constexpr (kMXFP4ExpandedBuffers == 2) {
                             // decode the next k-block under this WGMMA
                             if (k_block_idx + 1 < num_k_blocks) {
-                                const uint32_t next_stage = stage_idx == kNumStages - 1 ? 0 : stage_idx + 1;
+                                const uint32_t next_stage = stage_idx == active_stages - 1 ? 0 : stage_idx + 1;
                                 const uint32_t next_phase = phase ^ (next_stage == 0 ? 1u : 0u);
 
                                 full_barriers[next_stage]->wait(next_phase);
@@ -2169,6 +2205,15 @@ sm90_fp8_fp4_mega_moe_impl(void* y,
                         DG_STATIC_ASSERT(kSwapAccum * 2 == N and N <= BLOCK_M, "swap bucket");
                         float acc[2][kSwapAccum];
                         float fin[2][kSwapAccum];
+                        float int4_bias_acc[kSwapAccum];
+                        uint32_t int4_bias_frag[4] = {0x88888888u, 0x88888888u, 0x88888888u, 0x88888888u};
+                        const auto fence_int4_bias_frag = [&]() {
+                            if constexpr (kINT4OffsetEncoding)
+                                #pragma unroll
+                                for (uint32_t i = 0; i < 4; ++i)
+                                    asm volatile("" : "+r"(int4_bias_frag[i]) :: "memory");
+                        };
+
                         #pragma unroll
                         for (uint32_t i = 0; i < kSwapAccum; ++ i)
                             fin[0][i] = 0.0f, fin[1][i] = 0.0f;
@@ -2217,6 +2262,16 @@ sm90_fp8_fp4_mega_moe_impl(void* y,
                             }
                         };
                         const auto promote = [&](const float* sfa, const uint32_t& sf_stage) {
+                            // WGMMA has completed; keep constant A registers alive through the wait.
+                            fence_int4_bias_frag();
+                            if constexpr (kINT4OffsetEncoding) {
+                                #pragma unroll
+                                for (uint32_t h = 0; h < 2; ++h)
+                                    #pragma unroll
+                                    for (uint32_t i = 0; i < kSwapAccum; ++i)
+                                        acc[h][i] += int4_bias_acc[i];
+                            }
+
                             if constexpr (kPrefetchINT4Scale) {
                                 #pragma unroll
                                 for (uint32_t h = 0; h < 2; ++h)
@@ -2281,6 +2336,12 @@ sm90_fp8_fp4_mega_moe_impl(void* y,
                                 for (uint32_t i = 0; i < kSwapAccum; ++ i)
                                     ptx::warpgroup_fence_operand(acc[0][i]), ptx::warpgroup_fence_operand(acc[1][i]);
                                 fence_frag(frag);
+                                fence_int4_bias_frag();
+                                if constexpr (kINT4OffsetEncoding)
+                                    #pragma unroll
+                                    for (uint32_t i = 0; i < kSwapAccum; ++i)
+                                        ptx::warpgroup_fence_operand(int4_bias_acc[i]);
+
                                 ptx::warpgroup_arrive();
                                 #pragma unroll
                                 for (uint32_t h = 0; h < 2; ++ h) {
@@ -2289,7 +2350,19 @@ sm90_fp8_fp4_mega_moe_impl(void* y,
                                         RSWGMMA::wgmma(frag[h][kBegin + k], mma::sm90::advance_smem_desc(desc_stage, (kBegin + k) * RSWGMMA::K).desc_,
                                                        acc[h], k != 0);
                                 }
+                                if constexpr (kINT4OffsetEncoding) {
+                                    #pragma unroll
+                                    for (uint32_t k = 0; k < kNum; ++k)
+                                        RSWGMMA::wgmma(int4_bias_frag,
+                                            mma::sm90::advance_smem_desc(desc_stage, (kBegin + k) * RSWGMMA::K).desc_,
+                                            int4_bias_acc, k != 0);
+                                }
                                 ptx::warpgroup_commit_batch();
+                                if constexpr (kINT4OffsetEncoding)
+                                    #pragma unroll
+                                    for (uint32_t i = 0; i < kSwapAccum; ++i)
+                                        ptx::warpgroup_fence_operand(int4_bias_acc[i]);
+
                                 #pragma unroll
                                 for (uint32_t i = 0; i < kSwapAccum; ++ i)
                                     ptx::warpgroup_fence_operand(acc[0][i]), ptx::warpgroup_fence_operand(acc[1][i]);
@@ -2303,7 +2376,7 @@ sm90_fp8_fp4_mega_moe_impl(void* y,
                                 // Generic formats retain their existing decode lookahead.
                                 if constexpr (not kINT4SmallDecode) {
                                     if (k_block_idx + 1 < num_k_blocks) {
-                                        const uint32_t next_stage = stage_idx == kNumStages - 1 ? 0 : stage_idx + 1;
+                                        const uint32_t next_stage = stage_idx == active_stages - 1 ? 0 : stage_idx + 1;
                                         const uint32_t next_phase = phase ^ (next_stage == 0 ? 1u : 0u);
 
                                         full_barriers[next_stage]->wait(next_phase);
@@ -2329,7 +2402,7 @@ sm90_fp8_fp4_mega_moe_impl(void* y,
                                 // Return the consumed stage before waiting for the next TMA.
                                 if constexpr (kINT4SmallDecode) {
                                     if (k_block_idx + 1 < num_k_blocks) {
-                                        const uint32_t next_stage = stage_idx == kNumStages - 1 ? 0 : stage_idx + 1;
+                                        const uint32_t next_stage = stage_idx == active_stages - 1 ? 0 : stage_idx + 1;
                                         const uint32_t next_phase = phase ^ (next_stage == 0 ? 1u : 0u);
 
                                         full_barriers[next_stage]->wait(next_phase);
@@ -2461,7 +2534,7 @@ sm90_fp8_fp4_mega_moe_impl(void* y,
                             const uint32_t buf = mxfp4_buf;
                             issue(stage_idx, buf, 0, per64 ? (BLOCK_K / 2) / SwapWGMMA::K : BLOCK_K / SwapWGMMA::K);
                             if (k_block_idx + 1 < num_k_blocks) {
-                                const uint32_t next_stage = stage_idx == kNumStages - 1 ? 0 : stage_idx + 1;
+                                const uint32_t next_stage = stage_idx == active_stages - 1 ? 0 : stage_idx + 1;
                                 const uint32_t next_phase = phase ^ (next_stage == 0 ? 1u : 0u);
 
                                 full_barriers[next_stage]->wait(next_phase);
@@ -2769,7 +2842,7 @@ sm90_fp8_fp4_mega_moe_impl(void* y,
                                 fence_fin();
                                 if constexpr (kMXFP4SplitMDeferPublish)
                                     mxfp4_flush_pub();
-                                const uint32_t next_stage = stage_idx == kNumStages - 1 ? 0 : stage_idx + 1;
+                                const uint32_t next_stage = stage_idx == active_stages - 1 ? 0 : stage_idx + 1;
                                 const uint32_t next_phase = phase ^ (next_stage == 0 ? 1u : 0u);
 
                                 full_barriers[next_stage]->wait(next_phase);
@@ -2788,7 +2861,7 @@ sm90_fp8_fp4_mega_moe_impl(void* y,
                                 load_sf();
                                 rescale();
                                 issue_rs(cur);
-                                const uint32_t next_stage = stage_idx == kNumStages - 1 ? 0 : stage_idx + 1;
+                                const uint32_t next_stage = stage_idx == active_stages - 1 ? 0 : stage_idx + 1;
                                 const uint32_t next_phase = phase ^ (next_stage == 0 ? 1u : 0u);
 
                                 full_barriers[next_stage]->wait(next_phase);
@@ -2808,7 +2881,7 @@ sm90_fp8_fp4_mega_moe_impl(void* y,
                                 load_sf();
                                 rescale();
                                 issue_rs(cur);
-                                const uint32_t next_stage = stage_idx == kNumStages - 1 ? 0 : stage_idx + 1;
+                                const uint32_t next_stage = stage_idx == active_stages - 1 ? 0 : stage_idx + 1;
                                 const uint32_t next_phase = phase ^ (next_stage == 0 ? 1u : 0u);
                                 const bool next_ready = mxfp4_wg_vote_or(warp_idx_in_wg == 0 and lane_idx == 0 and
                                                                          full_barriers[next_stage]->test_wait(next_phase));
@@ -2928,7 +3001,7 @@ sm90_fp8_fp4_mega_moe_impl(void* y,
                                 if (k_block_idx == 0)
                                     mxfp4_flush_pub();
                             }
-                            const uint32_t next_stage = stage_idx == kNumStages - 1 ? 0 : stage_idx + 1;
+                            const uint32_t next_stage = stage_idx == active_stages - 1 ? 0 : stage_idx + 1;
                             const uint32_t next_phase = phase ^ (next_stage == 0 ? 1u : 0u);
                             if (k_block_idx + 1 < num_k_blocks) {
 
@@ -3421,7 +3494,7 @@ sm90_fp8_fp4_mega_moe_impl(void* y,
                             ptx::warpgroup_arrive();
                             #pragma unroll
                             for (uint32_t k = 0; k < BLOCK_K / WGMMA::K; ++ k) {
-                                const uint64_t desc_a = stage_desc(desc_a_wg, stage_idx * (SMEM_A_SIZE_PER_STAGE >> 4) + k * (WGMMA::K >> 4));
+                                const uint64_t desc_a = stage_desc(desc_a_wg, stage_idx * (active_a_bytes >> 4) + k * (WGMMA::K >> 4));
                                 const uint64_t desc_b = stage_desc(desc_b_wg, stage_idx * (SMEM_B_SIZE_PER_STAGE >> 4) + k * (WGMMA::K >> 4));
                                 WGMMA::wgmma(desc_a, desc_b, final_accum, true);
                             }
@@ -3436,7 +3509,7 @@ sm90_fp8_fp4_mega_moe_impl(void* y,
                             const float next_w0 = is_l1 ? next_gate_sf : next_l2_sf, next_w1 = is_l1 ? next_up_sf : next_l2_sf_hi;
                             float next_a0 = cur_a0, next_a1 = cur_a1;
                             bool next_ready = false;
-                            const uint32_t next_stage_idx = stage_idx == kNumStages - 1 ? 0 : stage_idx + 1;
+                            const uint32_t next_stage_idx = stage_idx == active_stages - 1 ? 0 : stage_idx + 1;
                             const uint32_t next_phase = phase ^ (next_stage_idx == 0 ? 1u : 0u);
                             if (has_next_k) {
                                 next_ready = full_barriers[next_stage_idx]->test_wait(next_phase);
