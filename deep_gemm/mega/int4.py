@@ -12,14 +12,14 @@ def _interleave(x):
     return x.view(e, 2, n // 16, 8, k).permute(0, 2, 1, 3, 4).contiguous().view(e, n, k)
 
 
-def _reorder_signs(weight):
-    """Move eight nibble signs to [s0,s4,s1,s5,s2,s6,s3,s7]."""
+def _reorder_mad_nibbles(weight):
+    """Encode q<0 as 7-q, then byte i stores codes i and i+4."""
     src = weight.contiguous().view(torch.uint8).reshape(*weight.shape[:-1], -1, 4)
-    dst = src & 0x77
-    dst[..., 0] |= (src[..., 0] & 0x08) | ((src[..., 2] & 0x08) << 4)
-    dst[..., 1] |= ((src[..., 0] & 0x80) >> 4) | (src[..., 2] & 0x80)
-    dst[..., 2] |= (src[..., 1] & 0x08) | ((src[..., 3] & 0x08) << 4)
-    dst[..., 3] |= ((src[..., 1] & 0x80) >> 4) | (src[..., 3] & 0x80)
+    nib = torch.stack((src & 15, src >> 4), dim=-1).flatten(-2)
+    # Complement low three bits for negative two's-complement nibbles:
+    # -8..-1 become codes 15..8; 0..7 remain unchanged.
+    nib = nib ^ ((nib >> 3) * 7)
+    dst = nib[..., :4] | (nib[..., 4:] << 4)
     return dst.reshape(weight.shape).view(torch.int8)
 
 
@@ -51,17 +51,23 @@ def _prepare(weights: Weights, interleave: bool, packing: str) -> Weights:
     sf = sf.float().contiguous()
     if not bool((torch.isfinite(sf) & (sf >= 0)).all().item()):
         raise ValueError("INT4 group scales must be finite and nonnegative")
+    # MAD produces exact E4M3 q / 512, including subnormals. Compensate
+    # once at load time; FP32 scales retain the original K128 granularity.
+    sf = sf * 512.0
+    if not bool(torch.isfinite(sf).all().item()):
+        raise ValueError("INT4 group scales overflow the FP32 exponent compensation")
     if interleave:
         w, sf = _interleave(w), _interleave(sf)
-    # A unit supplies the two m64k32 register-A words of one lane. Reorder
-    # signs after the byte move so the kernel can expand them with PRMT.
+    # A unit supplies the two m64k32 register-A words of one lane. Recode
+    # and interleave nibbles for MAD; weight values decode as q/512 and
+    # the FP32 scales above compensate this exact power-of-two offset.
     perm = torch.tensor(
         [0, 1, 8, 9, 2, 3, 10, 11, 4, 5, 12, 13, 6, 7, 14, 15], device=w.device
     )
     moved = torch.empty_like(w)
     for expert in range(e):
         units = w[expert].reshape(n, k // 32, 16)[..., perm].reshape(n, half_k)
-        moved[expert].copy_(_reorder_signs(units))
+        moved[expert].copy_(_reorder_mad_nibbles(units))
     tiled = (
         moved.view(e, n // 256, 256, k // 128, 4, 16)
         .permute(0, 1, 3, 4, 2, 5)
@@ -82,7 +88,9 @@ def transform_weights_for_fp8_int4_mega_moe_sm90(
     Input L1 rows are [gate | up]. Input scales are [E,N,K/128]. Compressed
     tensors stores eight offset-coded nibbles per int32; ``packing='signed'``
     accepts consecutive two's-complement nibbles in int8/uint8 bytes.
-    Returned opaque pairs hold packed tiles and FP32 scales [E,K/128,N].
+    Returned opaque pairs hold MAD-encoded tiles and FP32 scales [E,K/128,N]
+    multiplied by 512 to compensate E4M3 q/512 operands. They must be used
+    with the matching decoder; previously prepared PRMT tiles are incompatible.
     Preparation reads scale values and must happen before CUDA Graph capture.
     """
     if group_size != 128:
