@@ -4982,7 +4982,7 @@ sm90_fp8_fp4_mega_moe_impl(void* y,
             if (epilogue_thread_idx == 0)
                 ptx::st_release_cta_shared(smem_ec_done, 1u);
         }
-        if constexpr (kCombineSliced == 2) {
+        if constexpr (kCombineSliced == 2 and not kINT4SmallDecode) {
             // the SFA stage area is dead only once EVERY math warp is past its last mainloop (a warpgroup may trail the other by up
             // to kNumStages k-blocks, still reading stage SFA): the work list is initialised behind a CTA-wide sync of the math warps;
             // the barriers before the combine (arrive sync of the wait-combine, or the tag-2 barrier's own syncs) order these stores
@@ -5131,16 +5131,22 @@ sm90_fp8_fp4_mega_moe_impl(void* y,
                              "dynamic sliced combine: hidden slices of a multiple of 512 bytes");
             DG_STATIC_ASSERT(kNumTopk * kSliceBytes <= kNumChunkBytes, "the slot slices of one item fit the warp's stage-0 buffer");
             const auto wl_entries = wl_words + 1;
-            #pragma unroll
-            for (uint32_t j = lane_idx; j < kNumECTokenStripes; j += 32) {
-                const uint32_t token_idx = combine_token_of(j, epilogue_warp_idx);
-                bool pending = token_idx < num_tokens;
-                if constexpr (kEarlyCombine) {
-                    pending = pending and not ((ec_wait_done >> j) & 1u);
+            // Bounded INT4 decode gives every (token, slice) one grid-wide
+            // owner, so no shared worklist or whole-token CTA ownership is needed.
+            DG_STATIC_ASSERT(not kINT4SmallDecode or not kEarlyCombine,
+                             "static grid combine has no early-combine owners");
+            if constexpr (not kINT4SmallDecode) {
+                #pragma unroll
+                for (uint32_t j = lane_idx; j < kNumECTokenStripes; j += 32) {
+                    const uint32_t token_idx = combine_token_of(j, epilogue_warp_idx);
+                    bool pending = token_idx < num_tokens;
+                    if constexpr (kEarlyCombine) {
+                        pending = pending and not ((ec_wait_done >> j) & 1u);
+                    }
+                    ptx::st_shared(wl_entries + epilogue_warp_idx * kNumECTokenStripes + j, pending ? token_idx : 0xfffffffeu);
                 }
-                ptx::st_shared(wl_entries + epilogue_warp_idx * kNumECTokenStripes + j, pending ? token_idx : 0xfffffffeu);
+                __syncwarp();
             }
-            __syncwarp();
             const auto sl_load_buffer = [&](const uint32_t& s) { return math::advance_ptr<uint4>(combine_load_buffer[0], s * kSliceBytes); };
             const auto sl_store_buffer = combine_store_buffer;
             constexpr uint32_t kNumWLItems = kNumWLEntries * kNumSlices;   // (warp, stripe) x slice
@@ -5151,26 +5157,36 @@ sm90_fp8_fp4_mega_moe_impl(void* y,
             // SM-major ownership: this CTA's tokens are sm + kNumSMs * k for k = stripe * warps + warp, so its valid entries are exactly the
             // first ceil((num_tokens - sm) / kNumSMs) in item order (a CTA without tokens takes no item)
             constexpr bool kWLBounded = kMXFP4Weights;
-            const uint32_t num_wl_items = kCombineMXFP4 ?
+            const uint32_t num_wl_items = kINT4SmallDecode ? num_tokens * kNumSlices : kCombineMXFP4 ?
                 (sm_idx < num_tokens ? math::ceil_div(num_tokens - sm_idx, kNumSMs) : 0u) * kNumSlices :
                 (kWLBounded ? math::ceil_div(num_tokens, kNumSMs * kNumCombineWarps) * (kNumCombineWarps * kNumCombineWarps) : kNumWLItems);
+            uint32_t static_idx = sm_idx + epilogue_warp_idx * kNumSMs;
             #pragma unroll 1
             while (true) {
                 uint32_t idx = 0;
-                if (lane_idx == 0)
-                    idx = atomicAdd(wl_words, 1u);
-                idx = __shfl_sync(0xffffffffu, idx, 0);
+                if constexpr (kINT4SmallDecode) {
+                    idx = static_idx;
+                    static_idx += kNumSMs * kNumCombineWarps;
+                } else {
+                    if (lane_idx == 0)
+                        idx = atomicAdd(wl_words, 1u);
+                    idx = __shfl_sync(0xffffffffu, idx, 0);
+                }
                 if (idx >= num_wl_items)
                     break;
                 const uint32_t slice = idx % kNumSlices;
-                const uint32_t entry = kWLBounded ?
-                    ((idx / kNumSlices) % kNumCombineWarps) * kNumECTokenStripes + (idx / kNumSlices) / kNumCombineWarps :
-                    idx / kNumSlices;
                 uint32_t token_idx;
-                while ((token_idx = ptx::ld_volatile_shared(wl_entries + entry)) == 0xffffffffu)
-                    __nanosleep(64);
-                if (token_idx == 0xfffffffeu)
-                    continue;
+                if constexpr (kINT4SmallDecode) {
+                    token_idx = idx / kNumSlices;
+                } else {
+                    const uint32_t entry = kWLBounded ?
+                        ((idx / kNumSlices) % kNumCombineWarps) * kNumECTokenStripes + (idx / kNumSlices) / kNumCombineWarps :
+                        idx / kNumSlices;
+                    while ((token_idx = ptx::ld_volatile_shared(wl_entries + entry)) == 0xffffffffu)
+                        __nanosleep(64);
+                    if (token_idx == 0xfffffffeu)
+                        continue;
+                }
                 const int slot_of_lane = lane_idx < kNumTopk ?
                     static_cast<int>(__ldg(input_topk_idx_buffer.get_base_ptr<int64_t>() + token_idx * kNumTopk + lane_idx)) : -1;
                 const uint32_t mask = __ballot_sync(0xffffffffu, slot_of_lane >= 0);
