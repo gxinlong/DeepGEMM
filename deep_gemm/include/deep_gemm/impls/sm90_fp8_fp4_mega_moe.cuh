@@ -568,6 +568,15 @@ sm90_fp8_fp4_mega_moe_impl(void* y,
     auto smem_weight_sf = reinterpret_cast<float*>(
         sf_start_ptr + kNumStages * (SMEM_SFA_SIZE_PER_STAGE + SMEM_SFB_SIZE_PER_STAGE));
 
+    // Bounded INT4 never stages generic block scales in this region.
+    // One dispatch warp publishes the exact receive-count sums per CTA.
+    DG_STATIC_ASSERT(not kINT4SmallDecode or (kINT4Weights and kMXFP4Weights and
+        not kMXFP4SplitM and kL2StageMode == 0 and
+        (kNumExpertsPerRank + 1) * sizeof(uint32_t) <= SMEM_WEIGHT_SF_SIZE),
+        "cached receive counts must fit unused INT4 weight-SF scratch");
+    auto* int4_recv_counts = reinterpret_cast<uint32_t*>(smem_weight_sf);
+    auto* int4_recv_counts_ready = int4_recv_counts + kNumExpertsPerRank;
+
     // Barriers live after the weight-SF staging area
     // A (+ per-group SFA) is multicast only when the pairing is on m
     // (n-inner order); with B multicast the pair's A tiles differ.
@@ -665,6 +674,8 @@ sm90_fp8_fp4_mega_moe_impl(void* y,
     // Initialization
     // =====================================================================
     if (warp_idx == 0) {
+        if constexpr (kINT4SmallDecode)
+            if (lane_idx == 0) ptx::st_shared(int4_recv_counts_ready, 0u);
         // Clean expert-count shared memory (it is the head of the tile-table region; the table itself is
         // initialised by the dispatch warps once routing is done, see kDispatchWithLoadersBarrierIdx)
         #pragma unroll
@@ -736,7 +747,8 @@ sm90_fp8_fp4_mega_moe_impl(void* y,
         kNumL1BlockKs, kNumL2BlockKs,
         layout::SM90FP8FP4Workspace, kL2LagUnits,
         kNumMaxPoolTokens / BLOCK_M, kNumRanks * kNumMaxTokensPerRank, kClusterSize,
-        kSplitKMaxPoolBlocks, kSplitKMaxTokens, kSplitKHalf1Sixteenths>(workspace);
+        kSplitKMaxPoolBlocks, kSplitKMaxTokens, kSplitKHalf1Sixteenths,
+        kINT4SmallDecode>(workspace, int4_recv_counts);
 
     // Pipeline state shared by TMA loaders and math warpgroups
     uint32_t stage_idx = 0, phase = 0;
@@ -973,6 +985,27 @@ sm90_fp8_fp4_mega_moe_impl(void* y,
             if (thread_idx < kNumRanks)
                 while (ptx::ld_acq_sys(workspace.get_hll_count_flag_ptr(thread_idx)) == 0u);
             ptx::sync_aligned(kNumDispatchThreads, kDispatchBarrierIdx);
+        }
+
+        if constexpr (kINT4SmallDecode) {
+            if (warp_idx == 0) {
+                // The preceding system acquires and dispatch rendezvous order
+                // every source count. Publish only derived local counts here.
+                #pragma unroll
+                for (uint32_t i = 0; i < kNumExpertsPerLane; ++i) {
+                    const uint32_t expert = i * 32 + lane_idx;
+                    if (expert < kNumExpertsPerRank) {
+                        uint32_t sum = 0;
+                        #pragma unroll
+                        for (uint32_t rank = 0; rank < kNumRanks; ++rank)
+                            sum += static_cast<uint32_t>(ptx::ld_volatile(
+                                workspace.get_expert_recv_count_ptr(rank, expert)));
+                        ptx::st_shared(int4_recv_counts + expert, sum);
+                    }
+                }
+                __syncwarp();
+                if (lane_idx == 0) ptx::st_release_cta_shared(int4_recv_counts_ready, 1u);
+            }
         }
 
         {
