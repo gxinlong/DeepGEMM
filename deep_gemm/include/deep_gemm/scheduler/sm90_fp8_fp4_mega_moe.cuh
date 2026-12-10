@@ -45,7 +45,8 @@ template <uint32_t BLOCK_M, uint32_t BLOCK_N, uint32_t BLOCK_K,
           uint32_t kSplitKMaxTokens = 0,
           // split-K: K half 1 runs k-blocks [0, k1), half 0 [k1, K), k1 = 2 x floor(K x kSplitKHalf1Sixteenths / 32): half 1 hands
           // its partial over, so a shorter half 1 hides the hand-off latency behind the longer half 0 (8 = even split)
-          uint32_t kSplitKHalf1Sixteenths = 8>
+          uint32_t kSplitKHalf1Sixteenths = 8,
+          bool kCacheRecvCounts = false>
 struct SM90FP8FP4MegaMoEScheduler {
     DG_STATIC_ASSERT(L1_SHAPE_N % BLOCK_N == 0, "Invalid shape");
     DG_STATIC_ASSERT(L2_SHAPE_N % BLOCK_N == 0, "Invalid shape");
@@ -80,6 +81,7 @@ struct SM90FP8FP4MegaMoEScheduler {
 
     // Arrival counts
     const WorkspaceT& workspace;
+    const uint32_t* cached_recv_counts;
 
     // Scheduler state
     BlockPhase next_phase = BlockPhase::Linear1;
@@ -114,7 +116,9 @@ struct SM90FP8FP4MegaMoEScheduler {
     static constexpr uint32_t kLagUnitsOnly = kL2LagUnits % 1000u;
     static constexpr uint32_t kLagGroupUnits = (kL2LagUnits / 1000u) > 0 ? (kL2LagUnits / 1000u) : 1u;
 
-    CUTLASS_DEVICE explicit SM90FP8FP4MegaMoEScheduler(const WorkspaceT& workspace): workspace(workspace) {
+    CUTLASS_DEVICE explicit SM90FP8FP4MegaMoEScheduler(
+        const WorkspaceT& workspace, const uint32_t* cached_recv_counts = nullptr):
+        workspace(workspace), cached_recv_counts(cached_recv_counts) {
         block_idx = blockIdx.x;
     }
 
@@ -363,7 +367,16 @@ struct SM90FP8FP4MegaMoEScheduler {
     static constexpr bool kHeadLL = HasHeadLL<WorkspaceT>::value;
 
     CUTLASS_DEVICE void fetch_expert_recv_count() {
-        if constexpr (kHeadLL) {
+        if constexpr (kCacheRecvCounts) {
+            DG_STATIC_ASSERT(kHeadLL, "cached counts require the low-latency source flags");
+            while (ptx::ld_acquire_cta_shared(cached_recv_counts + kNumExpertsPerRank) == 0u);
+            #pragma unroll
+            for (uint32_t i = 0; i < kNumExpertsPerLane; ++i) {
+                const uint32_t expert = i * 32 + ptx::get_lane_idx();
+                stored_num_tokens_per_expert[i] = expert < kNumExpertsPerRank ?
+                    ptx::ld_shared(cached_recv_counts + expert) : 0u;
+            }
+        } else if constexpr (kHeadLL) {
             // low-latency head: lane r waits for source rank r's release flag (its count stores are visible once the acquire
             // returns), the __syncwarp orders every lane behind all the acquires, then each lane sums its experts' counts over the ranks
             DG_STATIC_ASSERT(kNumRanks <= 32, "low-latency head: one flag per lane");
