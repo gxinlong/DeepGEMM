@@ -20,14 +20,12 @@ def untile(w, l1):
     e, nb, kb, _ = w.shape
     b = w.view(e, nb, kb, 4, 256, 16).permute(0, 1, 4, 2, 3, 5).contiguous()
     b = b.view(e, nb * 256, kb * 4, 16)
-    # Restore ordinary nibble signs before undoing the byte permutation.
+    # Independently decode MAD codes to signed values, then restore the
+    # original nibble order before undoing the K32 byte permutation.
     src = b.contiguous().view(torch.uint8).reshape(e, nb * 256, -1, 4)
-    restored = src & 0x77
-    restored[..., 0] |= (src[..., 0] & 8) | ((src[..., 1] & 8) << 4)
-    restored[..., 1] |= (src[..., 2] & 8) | ((src[..., 3] & 8) << 4)
-    restored[..., 2] |= ((src[..., 0] & 128) >> 4) | (src[..., 1] & 128)
-    restored[..., 3] |= ((src[..., 2] & 128) >> 4) | (src[..., 3] & 128)
-    b = restored.view(torch.int8).reshape_as(b)
+    codes = torch.cat((src & 15, src >> 4), dim=-1).to(torch.int32)
+    q = torch.where(codes < 8, codes, 7 - codes)
+    b = ((q[..., ::2] & 15) | ((q[..., 1::2] & 15) << 4)).to(torch.int8).reshape_as(b)
     inv = torch.tensor(
         [0, 1, 4, 5, 8, 9, 12, 13, 2, 3, 6, 7, 10, 11, 14, 15], device=w.device
     )
@@ -74,7 +72,7 @@ def test_roundtrip_all_codes_and_scales(packing):
     )
     for index, ((w, sf), (tw, tsf)) in enumerate(zip(raw, transformed)):
         assert torch.equal(untile(tw, index == 0), w)
-        restored = tsf.transpose(1, 2).contiguous()
+        restored = tsf.transpose(1, 2).contiguous() / 512.0
         if index == 0:
             restored = (
                 restored.view(e, i // 8, 2, 8, h // 128)
@@ -108,6 +106,17 @@ def test_zero_scales_preserved():
     assert all(torch.count_nonzero(sf).item() == 0 for _, sf in prepared)
 
 
+def test_compensated_scale_overflow_rejected():
+    w1 = torch.zeros((1, 1024, 256), dtype=torch.int8)
+    w2 = torch.zeros((1, 512, 256), dtype=torch.int8)
+    s1, s2 = torch.ones((1, 1024, 4)), torch.ones((1, 512, 4))
+    s1[0, 0, 0] = torch.finfo(torch.float32).max
+    with pytest.raises(ValueError, match="overflow"):
+        module.transform_weights_for_fp8_int4_mega_moe_sm90(
+            (w1, s1), (w2, s2), packing="signed"
+        )
+
+
 if __name__ == "__main__":
     torch.set_num_threads(4)
     for packing in ("signed", "compressed-tensors"):
@@ -115,4 +124,5 @@ if __name__ == "__main__":
     for bad in (-1.0, float("nan"), float("inf")):
         test_invalid_scale_rejected(bad)
     test_zero_scales_preserved()
-    print("6 INT4 weight contract tests passed")
+    test_compensated_scale_overflow_rejected()
+    print("7 INT4 weight contract tests passed")
