@@ -144,6 +144,8 @@ template <
     uint32_t kSplitKHalf1Sixteenths = 8,
     bool kMXFP4Preexpanded = false,
     bool kINT4Weights = false,
+    // Host selects the measured EP8 Qwen shape with a global per-rank bound of 4 or 8.
+    bool kINT4SmallDecode = false,
     uint32_t L1_SHAPE_N = kIntermediateHidden * 2,
     uint32_t L1_SHAPE_K = kHidden,
     uint32_t L2_SHAPE_N = kHidden,
@@ -809,11 +811,15 @@ sm90_fp8_fp4_mega_moe_impl(void* y,
     if (warp_idx < kNumDispatchWarps) {
         DG_STATIC_ASSERT(kNumTopk <= 32, "Invalid number of topk");
         constexpr uint32_t kNumActivateLanes = kNumTokensPerWarp * kNumTopk;
+        const bool int4_head_only = kINT4SmallDecode and num_tokens <= 16;
         const auto read_topk_idx = [&](const auto& process) {
+            const bool head_only = int4_head_only;
+            const uint32_t begin = head_only ?
+                (sm_idx == 0 ? warp_idx * kNumTokensPerWarp : num_tokens) :
+                (sm_idx * kNumDispatchWarps + warp_idx) * kNumTokensPerWarp;
+            const uint32_t stride = (head_only ? 1u : kNumSMs) * kNumDispatchWarps * kNumTokensPerWarp;
             #pragma unroll
-            for (uint32_t i = (sm_idx * kNumDispatchWarps + warp_idx) * kNumTokensPerWarp;
-                 i < num_tokens;
-                 i += kNumSMs * kNumDispatchWarps * kNumTokensPerWarp) {
+            for (uint32_t i = begin; i < num_tokens; i += stride) {
                 int expert_idx = -1;
                 if (i + (lane_idx / kNumTopk) < num_tokens and lane_idx < kNumActivateLanes) {
                     expert_idx = static_cast<int>(
@@ -831,11 +837,19 @@ sm90_fp8_fp4_mega_moe_impl(void* y,
         });
         ptx::sync_aligned(kNumDispatchThreads, kDispatchBarrierIdx);
 
+#if defined(DG_SM90_ROUTED_HEADONLY)
+        static_assert(kMXFP4Weights and layout::SM90FP8FP4Workspace::kHeadLL);
+#endif
         // Stake out per-expert SM offsets via global atomic
         #pragma unroll
         for (uint32_t i = thread_idx; i < kNumExperts; i += kNumDispatchThreads) {
+            if (int4_head_only) {
+                if (sm_idx == 0) {
+                    *workspace.get_expert_send_count_ptr(i) = static_cast<uint64_t>(smem_expert_count[i]);
+                    smem_expert_count[i] = 0;
+                }
+            } else
 #if defined(DG_SM90_ROUTED_HEADONLY)
-            static_assert(kMXFP4Weights and layout::SM90FP8FP4Workspace::kHeadLL);
             // Every local source row belongs to CTA0. Offsets start at zero;
             // system release of counts still follows source-index stores.
             if (num_tokens <= kNumDispatchWarps * kNumTokensPerWarp) {
@@ -879,6 +893,9 @@ sm90_fp8_fp4_mega_moe_impl(void* y,
             ptx::st_shared(tile_table + i, 0xffffffffu, 0xffffffffu);
         ptx::sync_aligned(kNumDispatchWithLoadersThreads, kDispatchWithLoadersBarrierIdx);
 
+        // All source-index stores are CTA0-local in the small INT4 path.
+        // The CTA barriers and subsequent system release publish them together.
+        if (not int4_head_only)
 #if defined(DG_SM90_ROUTED_HEADONLY)
         // CTA0's named barriers order all local source-index writes before
         // count release. Keep remote flags and every subsequent grid barrier.
@@ -1436,33 +1453,51 @@ sm90_fp8_fp4_mega_moe_impl(void* y,
                     const uint32_t sfa_m_idx = ring_block_idx * SF_BLOCK_M;
                     const uint32_t k_idx = (k_block_base + k_block_idx) * BLOCK_K;
 
-                    // TMA load A
-                    tma::copy<BLOCK_K, LOAD_BLOCK_M, kSwizzleAMode, a_dtype_t>(
-                        tensor_map_a_ptr, full_barriers[stage_idx], smem_a[stage_idx],
-                        k_idx, m_idx, kNumMulticastA);
-
-                    // TMA load SFA
-                    if (kL2ActSFPerBlockK or block_phase == sched::BlockPhase::Linear1) {
-                        // L1 SFA per-128 (and the per-128 L2 SFA): load (BLOCK_M, 1) at K=k_block_idx
-                        tma::copy<BLOCK_M, 1, 0, float>(
-                            tensor_map_sfa_ptr, full_barriers[stage_idx], smem_sfa[stage_idx],
-                            sfa_m_idx, k_block_base + k_block_idx, kNumMulticastA);
-                        full_barriers[stage_idx]->arrive_and_expect_tx(
-                            SMEM_A_SIZE_PER_STAGE + BLOCK_M * sizeof(float));
+                    if constexpr (kINT4SmallDecode) {
+                        const uint32_t rows = math::ceil_div(scheduler.template get_valid_m<false>(), 4u) * 4u;
+                        for (uint32_t row = 0; row < rows; row += 4) {
+                            tma::copy<BLOCK_K, 4, kSwizzleAMode, a_dtype_t>(
+                                tensor_map_a_ptr, full_barriers[stage_idx], smem_a[stage_idx] + row * BLOCK_K,
+                                k_idx, m_idx + row, kNumMulticastA);
+                        }
+                        // One bulk copy keeps the destination aligned even for a short tail.
+                        // Both SF pools are column-major with padded token rows and K128 groups.
+                        const float* sf_base = block_phase == sched::BlockPhase::Linear2 ?
+                            l2_sf_buffer.get_base_ptr<float>() : l1_sf_buffer.get_base_ptr<float>();
+                        const float* sf_src = sf_base +
+                            static_cast<uint64_t>(k_block_base + k_block_idx) * kNumPaddedSFPoolTokens + sfa_m_idx;
+                        ptx::tma_load_1d(smem_sfa[stage_idx], sf_src, full_barriers[stage_idx],
+                                         rows * sizeof(float), cute::TMA::CacheHintSm100::EVICT_NORMAL);
+                        full_barriers[stage_idx]->arrive_and_expect_tx(rows * (BLOCK_K + sizeof(float)));
                     } else {
-                        // L2 SFA per-64: descriptor box is (block_mn, 1) (see make_tma_sf_desc),
-                        // so we must issue two single-group TMAs and place them at smem offsets
-                        // 0 and BLOCK_M to match math's load offsets (`+ 0 * BLOCK_M` / `+ 1 * BLOCK_M`).
-                        tma::copy<BLOCK_M, 1, 0, float>(
-                            tensor_map_sfa_ptr, full_barriers[stage_idx], smem_sfa[stage_idx],
-                            sfa_m_idx, (k_block_base + k_block_idx) * 2, kNumMulticastA);
-                        tma::copy<BLOCK_M, 1, 0, float>(
-                            tensor_map_sfa_ptr, full_barriers[stage_idx],
-                            smem_sfa[stage_idx] + BLOCK_M,
-                            sfa_m_idx, (k_block_base + k_block_idx) * 2 + 1, kNumMulticastA);
-                        full_barriers[stage_idx]->arrive_and_expect_tx(
-                            SMEM_A_SIZE_PER_STAGE + 2 * BLOCK_M * sizeof(float));
-                    }
+                        // TMA load A
+                        tma::copy<BLOCK_K, LOAD_BLOCK_M, kSwizzleAMode, a_dtype_t>(
+                            tensor_map_a_ptr, full_barriers[stage_idx], smem_a[stage_idx],
+                            k_idx, m_idx, kNumMulticastA);
+
+                        // TMA load SFA
+                        if (kL2ActSFPerBlockK or block_phase == sched::BlockPhase::Linear1) {
+                            // L1 SFA per-128 (and the per-128 L2 SFA): load (BLOCK_M, 1) at K=k_block_idx
+                            tma::copy<BLOCK_M, 1, 0, float>(
+                                tensor_map_sfa_ptr, full_barriers[stage_idx], smem_sfa[stage_idx],
+                                sfa_m_idx, k_block_base + k_block_idx, kNumMulticastA);
+                            full_barriers[stage_idx]->arrive_and_expect_tx(
+                                SMEM_A_SIZE_PER_STAGE + BLOCK_M * sizeof(float));
+                        } else {
+                            // L2 SFA per-64: descriptor box is (block_mn, 1) (see make_tma_sf_desc),
+                            // so we must issue two single-group TMAs and place them at smem offsets
+                            // 0 and BLOCK_M to match math's load offsets (`+ 0 * BLOCK_M` / `+ 1 * BLOCK_M`).
+                            tma::copy<BLOCK_M, 1, 0, float>(
+                                tensor_map_sfa_ptr, full_barriers[stage_idx], smem_sfa[stage_idx],
+                                sfa_m_idx, (k_block_base + k_block_idx) * 2, kNumMulticastA);
+                            tma::copy<BLOCK_M, 1, 0, float>(
+                                tensor_map_sfa_ptr, full_barriers[stage_idx],
+                                smem_sfa[stage_idx] + BLOCK_M,
+                                sfa_m_idx, (k_block_base + k_block_idx) * 2 + 1, kNumMulticastA);
+                            full_barriers[stage_idx]->arrive_and_expect_tx(
+                                SMEM_A_SIZE_PER_STAGE + 2 * BLOCK_M * sizeof(float));
+                        }
+                    } // INT4 occupied activation slices / generic descriptor
                 }
                 __syncwarp();
             }
@@ -1544,7 +1579,7 @@ sm90_fp8_fp4_mega_moe_impl(void* y,
                             const uint32_t num_k_chunks = (block_phase == sched::BlockPhase::Linear2 ? L2_SHAPE_K : L1_SHAPE_K) / BLOCK_K;
                             ptx::tma_load_1d(smem_b[stage_idx],
                                              w_base + (static_cast<uint64_t>(n_idx / BLOCK_N) * num_k_chunks + k_block_base + k_block_idx) * SMEM_B_SIZE_PER_STAGE,
-                                             full_barriers[stage_idx], SMEM_B_SIZE_PER_STAGE, cute::TMA::CacheHintSm100::EVICT_NORMAL);
+                                             full_barriers[stage_idx], SMEM_B_SIZE_PER_STAGE, kINT4SmallDecode ? cute::TMA::CacheHintSm100::EVICT_FIRST : cute::TMA::CacheHintSm100::EVICT_NORMAL);
                         } else {
                             tma::copy<BLOCK_K / 2, LOAD_BLOCK_N, BLOCK_K / 2, uint8_t>(
                                 tensor_map_b_ptr, full_barriers[stage_idx], reinterpret_cast<uint8_t*>(smem_b[stage_idx]),
@@ -2158,25 +2193,56 @@ sm90_fp8_fp4_mega_moe_impl(void* y,
                             for (uint32_t i = 0; i < kSwapAccum; ++ i)
                                 ptx::warpgroup_fence_operand(acc[0][i]), ptx::warpgroup_fence_operand(acc[1][i]);
                         };
-                        const auto promote = [&](const float* sfa, const uint32_t& sf_stage) {
-                            #pragma unroll
-                            for (uint32_t i = 0; i < kSwapAccum / 4; ++ i) {
-                                const uint32_t t0 = i * 8 + col_idx * 2, t1 = t0 + 1;
-                                const float s0 = t0 < valid_m ? ptx::ld_shared(sfa + t0) * w_scale : 0.0f;
-                                const float s1 = t1 < valid_m ? ptx::ld_shared(sfa + t1) * w_scale : 0.0f;
+                        constexpr bool kPrefetchINT4Scale = kINT4SmallDecode and N <= 16;
+                        float int4_scales[2][kSwapAccum];
+                        const auto prefetch_int4_scale = [&](const uint32_t& sf_stage) {
+                            if constexpr (kPrefetchINT4Scale) {
+                                const float* sfa = smem_sfa[sf_stage];
+                                const float* sfb = reinterpret_cast<const float*>(smem_sfb[sf_stage]);
                                 #pragma unroll
-                                for (uint32_t h = 0; h < 2; ++ h) {
-                                    float b0 = 1.0f, b1 = 1.0f;
-                                    if constexpr (kINT4Weights) {
-                                        const float* sf = reinterpret_cast<const float*>(smem_sfb[sf_stage]);
+                                for (uint32_t i = 0; i < kSwapAccum / 4; ++i) {
+                                    const uint32_t t0 = i * 8 + col_idx * 2, t1 = t0 + 1;
+                                    const float s0 = t0 < valid_m ? ptx::ld_shared(sfa + t0) * w_scale : 0.0f;
+                                    const float s1 = t1 < valid_m ? ptx::ld_shared(sfa + t1) * w_scale : 0.0f;
+                                    #pragma unroll
+                                    for (uint32_t h = 0; h < 2; ++h) {
                                         const uint32_t n = wg_n_offset + h * 64 + warp_idx_in_wg * 16 + row_idx;
-                                        b0 = ptx::ld_shared(sf + n);
-                                        b1 = ptx::ld_shared(sf + n + 8);
+                                        const float b0 = ptx::ld_shared(sfb + n), b1 = ptx::ld_shared(sfb + n + 8);
+                                        int4_scales[h][i*4+0] = s0 * b0;
+                                        int4_scales[h][i*4+1] = s1 * b0;
+                                        int4_scales[h][i*4+2] = s0 * b1;
+                                        int4_scales[h][i*4+3] = s1 * b1;
                                     }
-                                    fin[h][i * 4 + 0] += (s0 * b0) * acc[h][i * 4 + 0];
-                                    fin[h][i * 4 + 1] += (s1 * b0) * acc[h][i * 4 + 1];
-                                    fin[h][i * 4 + 2] += (s0 * b1) * acc[h][i * 4 + 2];
-                                    fin[h][i * 4 + 3] += (s1 * b1) * acc[h][i * 4 + 3];
+                                }
+                            }
+                        };
+                        const auto promote = [&](const float* sfa, const uint32_t& sf_stage) {
+                            if constexpr (kPrefetchINT4Scale) {
+                                #pragma unroll
+                                for (uint32_t h = 0; h < 2; ++h)
+                                    #pragma unroll
+                                    for (uint32_t i = 0; i < kSwapAccum; ++i)
+                                        fin[h][i] += int4_scales[h][i] * acc[h][i];
+                            } else {
+                                #pragma unroll
+                                for (uint32_t i = 0; i < kSwapAccum / 4; ++ i) {
+                                    const uint32_t t0 = i * 8 + col_idx * 2, t1 = t0 + 1;
+                                    const float s0 = t0 < valid_m ? ptx::ld_shared(sfa + t0) * w_scale : 0.0f;
+                                    const float s1 = t1 < valid_m ? ptx::ld_shared(sfa + t1) * w_scale : 0.0f;
+                                    #pragma unroll
+                                    for (uint32_t h = 0; h < 2; ++ h) {
+                                        float b0 = 1.0f, b1 = 1.0f;
+                                        if constexpr (kINT4Weights) {
+                                            const float* sf = reinterpret_cast<const float*>(smem_sfb[sf_stage]);
+                                            const uint32_t n = wg_n_offset + h * 64 + warp_idx_in_wg * 16 + row_idx;
+                                            b0 = ptx::ld_shared(sf + n);
+                                            b1 = ptx::ld_shared(sf + n + 8);
+                                        }
+                                        fin[h][i * 4 + 0] += (s0 * b0) * acc[h][i * 4 + 0];
+                                        fin[h][i * 4 + 1] += (s1 * b0) * acc[h][i * 4 + 1];
+                                        fin[h][i * 4 + 2] += (s0 * b1) * acc[h][i * 4 + 2];
+                                        fin[h][i * 4 + 3] += (s1 * b1) * acc[h][i * 4 + 3];
+                                    }
                                 }
                             }
                         };
@@ -2234,15 +2300,19 @@ sm90_fp8_fp4_mega_moe_impl(void* y,
                                     issue_rs.template operator()<0, 2>(cur, stage_idx);
                                 else
                                     issue_rs.template operator()<0, 4>(cur, stage_idx);
-                                if (k_block_idx + 1 < num_k_blocks) {
-                                    const uint32_t next_stage = stage_idx == kNumStages - 1 ? 0 : stage_idx + 1;
-                                    const uint32_t next_phase = phase ^ (next_stage == 0 ? 1u : 0u);
+                                // Generic formats retain their existing decode lookahead.
+                                if constexpr (not kINT4SmallDecode) {
+                                    if (k_block_idx + 1 < num_k_blocks) {
+                                        const uint32_t next_stage = stage_idx == kNumStages - 1 ? 0 : stage_idx + 1;
+                                        const uint32_t next_phase = phase ^ (next_stage == 0 ? 1u : 0u);
 
-                                    full_barriers[next_stage]->wait(next_phase);
+                                        full_barriers[next_stage]->wait(next_phase);
 
-                                    decode_mxfp4_stage_regs(next_stage, nxt);
+                                        decode_mxfp4_stage_regs(next_stage, nxt);
 
+                                    }
                                 }
+                                prefetch_int4_scale(stage_idx);
                                 ptx::warpgroup_wait<0>();
 
                                 const float* sfa = smem_sfa[stage_idx];
@@ -2256,6 +2326,18 @@ sm90_fp8_fp4_mega_moe_impl(void* y,
                                 fence_frag(cur);
                                 release_empty_stage(stage_idx);
 
+                                // Return the consumed stage before waiting for the next TMA.
+                                if constexpr (kINT4SmallDecode) {
+                                    if (k_block_idx + 1 < num_k_blocks) {
+                                        const uint32_t next_stage = stage_idx == kNumStages - 1 ? 0 : stage_idx + 1;
+                                        const uint32_t next_phase = phase ^ (next_stage == 0 ? 1u : 0u);
+
+                                        full_barriers[next_stage]->wait(next_phase);
+
+                                        decode_mxfp4_stage_regs(next_stage, nxt);
+
+                                    }
+                                }
                                 advance_pipeline(k_block_idx);
                             };
                             // compile-time stages (notes §47): every tile consumes num_k_blocks stages of the ring and both GEMMs' k-block counts are
@@ -4198,11 +4280,19 @@ sm90_fp8_fp4_mega_moe_impl(void* y,
                     if (epilogue_wg_n_idx == 0 and warp_idx_in_wg == 0 and cute::elect_one_sync()) {
                         const uint32_t out_n_idx = n_block_idx * L1_OUT_BLOCK_N;
                         cute::tma_store_fence();
-                        cute::SM90_TMA_STORE_2D::copy(
-                            &tensor_map_l1_output,
-                            smem_cd_l1,
-                            out_n_idx,
-                            ring_m_idx + row_base);
+                        if constexpr (kINT4SmallDecode) {
+                            const uint32_t rows = math::ceil_div(valid_m, 4u) * 4u;
+                            for (uint32_t row = 0; row < rows; row += 4)
+                                cute::SM90_TMA_STORE_2D::copy(
+                                    &tensor_map_l1_output, smem_cd_l1 + row * L1_OUT_BLOCK_N,
+                                    out_n_idx, ring_m_idx + row_base + row);
+                        } else {
+                            cute::SM90_TMA_STORE_2D::copy(
+                                &tensor_map_l1_output,
+                                smem_cd_l1,
+                                out_n_idx,
+                                ring_m_idx + row_base);
+                        }
                         cute::tma_store_arrive();
                     }
                 } else {

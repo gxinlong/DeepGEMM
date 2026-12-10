@@ -15,6 +15,14 @@
 
 namespace deep_gemm {
 
+static bool use_sm90_int4_small_decode(const bool int4_weights, const int hidden,
+                                     const int intermediate_hidden, const int num_experts,
+                                     const int num_topk, const int num_ranks, const int num_tokens_bound) {
+    return int4_weights and hidden == 4096 and intermediate_hidden == 1024 and
+        num_experts == 512 and num_topk == 10 and num_ranks == 8 and
+        (num_tokens_bound == 4 or num_tokens_bound == 8);
+}
+
 // ----------------------------------------------------------------------------
 // ============================================================================
 // SM90 (Hopper) FP8 MegaMoE host runtime
@@ -136,6 +144,7 @@ static void __instantiate_kernel() {{
         {},
         {},
         {},
+        {},
         {}
     >);
 }};
@@ -182,7 +191,9 @@ static void __instantiate_kernel() {{
     args.config.split_k_max_tokens,
     args.config.split_k_half1_sixteenths,
     args.config.mxfp4_preexpanded ? "true" : "false",
-    args.int4_weights ? "true" : "false");
+    args.int4_weights ? "true" : "false",
+    use_sm90_int4_small_decode(args.int4_weights, args.hidden, args.intermediate_hidden,
+        args.num_experts, args.num_topk, args.num_ranks, args.num_tokens_bound) ? "true" : "false");
         // Metadata collection by CTA0 is validated for this bounded EP8 Flash shape.
         // num_tokens_bound must cover the local row count on every peer.
         const int dispatch_cta_rows = (args.config.num_dispatch_threads / 32) * (32 / args.num_topk);
@@ -267,6 +278,8 @@ static void sm90_fp8_fp4_mega_moe(
     const int num_padded_sf_pool_tokens = get_num_padded_sf_pool_tokens_sm90_fp8_fp4(num_data_pool_tokens);
     DG_HOST_ASSERT(static_cast<int>(l1_acts_sf.size(0)) == num_padded_sf_pool_tokens);
 
+    const bool int4_small_decode = use_sm90_int4_small_decode(
+        int4_weights, hidden, intermediate_hidden, num_experts, num_topk, num_ranks, num_tokens_bound);
     // Heuristics
     const auto config = get_mega_moe_config_sm90_fp8_fp4(
         num_ranks, num_experts, num_experts_per_rank,
@@ -330,7 +343,7 @@ static void sm90_fp8_fp4_mega_moe(
     DG_HOST_ASSERT(num_data_pool_tokens == config.num_ring_tokens);
     const auto tensor_map_l1_acts = make_tma_2d_desc(l1_acts,
                                                      hidden, num_data_pool_tokens,
-                                                     config.block_k, config.block_m,
+                                                     config.block_k, int4_small_decode ? 4 : config.block_m,
                                                      static_cast<int>(l1_acts.stride(-2)),
                                                      config.swizzle_acts_mode);
     const auto tensor_map_l1_acts_sf = make_tma_sf_desc(cute::UMMA::Major::MN, l1_acts_sf,
@@ -412,7 +425,7 @@ static void sm90_fp8_fp4_mega_moe(
     const int l1_output_swizzle_mode =
         (wg_l1_out_block_n == 128 and not split_n_shares_sf) ? 128 : 0;
     const int l1_output_box_n = split_n_shares_sf ? config.block_n / 2 : wg_l1_out_block_n;
-    const int l1_output_box_m = split_n_shares_sf ? config.block_m : wg_block_m;
+    const int l1_output_box_m = int4_small_decode ? 4 : (split_n_shares_sf ? config.block_m : wg_block_m);
     const auto tensor_map_l1_output = make_tma_2d_desc(l2_acts,
                                                        intermediate_hidden, num_data_pool_tokens,
                                                        l1_output_box_n, l1_output_box_m,
@@ -420,7 +433,7 @@ static void sm90_fp8_fp4_mega_moe(
                                                        l1_output_swizzle_mode);
     const auto tensor_map_l2_acts = make_tma_2d_desc(l2_acts,
                                                      intermediate_hidden, num_data_pool_tokens,
-                                                     config.block_k, config.block_m,
+                                                     config.block_k, int4_small_decode ? 4 : config.block_m,
                                                      static_cast<int>(l2_acts.stride(-2)),
                                                      config.swizzle_acts_mode);
     const auto tensor_map_l2_acts_sf = make_tma_sf_desc(cute::UMMA::Major::MN, l2_acts_sf,
