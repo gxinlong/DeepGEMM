@@ -12,18 +12,17 @@ def _interleave(x):
     return x.view(e, 2, n // 16, 8, k).permute(0, 2, 1, 3, 4).contiguous().view(e, n, k)
 
 
-def _reorder_mad_nibbles(weight):
-    """Encode q<0 as 7-q, then byte i stores codes i and i+4."""
+def _reorder_int4_nibbles(weight, offset_encoding):
+    """Encode matching signed-MAD or unsigned-offset tiles; preserve nibble order."""
     src = weight.contiguous().view(torch.uint8).reshape(*weight.shape[:-1], -1, 4)
     nib = torch.stack((src & 15, src >> 4), dim=-1).flatten(-2)
-    # Complement low three bits for negative two's-complement nibbles:
-    # -8..-1 become codes 15..8; 0..7 remain unchanged.
-    nib = nib ^ ((nib >> 3) * 7)
+    # Offset mode toggles the sign bit; MAD mode complements negative magnitudes.
+    nib = (nib ^ 8) if offset_encoding else (nib ^ ((nib >> 3) * 7))
     dst = nib[..., :4] | (nib[..., 4:] << 4)
     return dst.reshape(weight.shape).view(torch.int8)
 
 
-def _prepare(weights: Weights, interleave: bool, packing: str) -> Weights:
+def _prepare(weights: Weights, interleave: bool, packing: str, offset_encoding=False) -> Weights:
     w, sf = weights
     if w.ndim != 3 or sf.ndim != 3 or w.device != sf.device:
         raise ValueError(
@@ -51,15 +50,15 @@ def _prepare(weights: Weights, interleave: bool, packing: str) -> Weights:
     sf = sf.float().contiguous()
     if not bool((torch.isfinite(sf) & (sf >= 0)).all().item()):
         raise ValueError("INT4 group scales must be finite and nonnegative")
-    # MAD produces exact E4M3 q / 512, including subnormals. Compensate
-    # once at load time; FP32 scales retain the original K128 granularity.
+    # Both encodings represent q/512 after any offset dot is canceled.
+    # Compensate once at load time; preserve per-channel K128 FP32 scales.
     sf = sf * 512.0
     if not bool(torch.isfinite(sf).all().item()):
         raise ValueError("INT4 group scales overflow the FP32 exponent compensation")
     if interleave:
         w, sf = _interleave(w), _interleave(sf)
     # A unit supplies the two m64k32 register-A words of one lane. Recode
-    # and interleave nibbles for MAD; weight values decode as q/512 and
+    # and interleave nibbles for the selected encoding; corrected values are q/512 and
     # the FP32 scales above compensate this exact power-of-two offset.
     perm = torch.tensor(
         [0, 1, 8, 9, 2, 3, 10, 11, 4, 5, 12, 13, 6, 7, 14, 15], device=w.device
@@ -67,7 +66,7 @@ def _prepare(weights: Weights, interleave: bool, packing: str) -> Weights:
     moved = torch.empty_like(w)
     for expert in range(e):
         units = w[expert].reshape(n, k // 32, 16)[..., perm].reshape(n, half_k)
-        moved[expert].copy_(_reorder_mad_nibbles(units))
+        moved[expert].copy_(_reorder_int4_nibbles(units, offset_encoding))
     tiled = (
         moved.view(e, n // 256, 256, k // 128, 4, 16)
         .permute(0, 1, 3, 4, 2, 5)
@@ -88,14 +87,24 @@ def transform_weights_for_fp8_int4_mega_moe_sm90(
     Input L1 rows are [gate | up]. Input scales are [E,N,K/128]. Compressed
     tensors stores eight offset-coded nibbles per int32; ``packing='signed'``
     accepts consecutive two's-complement nibbles in int8/uint8 bytes.
-    Returned opaque pairs hold MAD-encoded tiles and FP32 scales [E,K/128,N]
-    multiplied by 512 to compensate E4M3 q/512 operands. They must be used
-    with the matching decoder; previously prepared PRMT tiles are incompatible.
+    Returned opaque pairs hold encoded tiles and FP32 scales [E,K/128,N]
+    multiplied by 512. H4096/I1024 with 64 local experts uses q+8 operands
+    and a Tensor Core offset correction; other shapes retain signed MAD.
+    Prepared tiles must be regenerated when upgrading the matching decoder;
+    old MAD/PRMT tiles for this Qwen geometry are incompatible.
     Preparation reads scale values and must happen before CUDA Graph capture.
     """
     if group_size != 128:
         raise ValueError("SM90 INT4 Mega MoE currently requires group_size=128")
-    l1, l2 = _prepare(l1_weights, True, packing), _prepare(l2_weights, False, packing)
+    # Must match kINT4OffsetEncoding in the kernel. Other geometries keep MAD.
+    offset_encoding = (
+        all(t.ndim == 3 for pair in (l1_weights, l2_weights) for t in pair)
+        and l1_weights[0].size(0) == l2_weights[0].size(0) == 64
+        and tuple(l1_weights[1].shape) == (64, 2048, 32)
+        and tuple(l2_weights[1].shape) == (64, 4096, 8)
+    )
+    l1 = _prepare(l1_weights, True, packing, offset_encoding)
+    l2 = _prepare(l2_weights, False, packing, offset_encoding)
     _validate(l1, l2)
     return l1, l2
 

@@ -281,11 +281,21 @@ static void sm90_fp8_fp4_mega_moe(
     const bool int4_small_decode = use_sm90_int4_small_decode(
         int4_weights, hidden, intermediate_hidden, num_experts, num_topk, num_ranks, num_tokens_bound);
     // Heuristics
-    const auto config = get_mega_moe_config_sm90_fp8_fp4(
+    auto config = get_mega_moe_config_sm90_fp8_fp4(
         num_ranks, num_experts, num_experts_per_rank,
         num_max_tokens_per_rank, num_tokens, num_topk,
         hidden, intermediate_hidden, num_padded_sf_pool_tokens, l2_act_sf_gran_k,
         num_ring_tokens, num_tokens_bound, l2_lag_encoded, mxfp4_weights, mxfp4_tiled, split_k_hint, mxfp4_preexpanded);
+    if (int4_small_decode and num_tokens_bound == 4) {
+        DG_HOST_ASSERT(hidden == 4096 and intermediate_hidden == 1024 and num_topk == 10 and num_ranks == 8);
+        const int per_stage = config.block_m * config.block_k + config.block_n * config.block_k / 2 +
+            align(config.block_m * static_cast<int>(sizeof(float)), 128) + config.block_n * (config.block_k / 32) + 16;
+        const int fixed = config.smem_size - config.num_stages * per_stage;
+        const int small_stage = per_stage - (config.block_m - 8) * config.block_k;
+        config.num_stages = 6;
+        config.smem_size = fixed + config.num_stages * small_stage + 16;
+        DG_HOST_ASSERT(config.smem_size <= SM90ArchSpec::smem_capacity);
+    }
     DG_HOST_ASSERT(not int4_weights or (config.block_m == 64 and config.mxfp4_decode_mode >= 4 and
         config.mxfp4_swap_ab and l2_act_sf_gran_k == 128 and not split_k_hint and not mxfp4_preexpanded));
     // Register-A instances declare the compile-time stage loop for both GEMMs.
