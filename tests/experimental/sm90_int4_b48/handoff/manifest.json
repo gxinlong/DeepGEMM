@@ -1,0 +1,1136 @@
+{
+  "base_commit": "dade60a730920fa7e41cdadc2e0effbb378759aa",
+  "current_checkout": "cc0f53ee5e7dd8219a26cb018ef4ecd7708ba681",
+  "candidates": {
+    "a8": {
+      "native_sha256": "295110cdaba33037d5f9e9219758152f0e2d4162103ef99ba32516d5c351fbef",
+      "source_patch": "patches/a8.patch"
+    },
+    "a8_v2": {
+      "native_sha256": "8b72914091df1c1a81d0bbd822374174b2938b8cbb8d29e30967dcd8bc3fd099",
+      "source_patch": "patches/a8_v2.patch"
+    },
+    "adaptive": {
+      "native_sha256": "0c274c0ebc3332dcb7cb478fc27d8f31bf4acc35cf9103b556f480b9e991d1a4",
+      "source_patch": "patches/adaptive.patch"
+    },
+    "adaptive6": {
+      "native_sha256": "08f8b2fe771250da6bd00a95934a7637b15163ccecf25794c93ae5bd6b2b3392",
+      "source_patch": "patches/adaptive6.patch"
+    },
+    "adaptive_v2": {
+      "native_sha256": "0c274c0ebc3332dcb7cb478fc27d8f31bf4acc35cf9103b556f480b9e991d1a4",
+      "source_patch": "patches/adaptive_v2.patch"
+    },
+    "amax_slots": {
+      "native_sha256": "9507ad6d57657b5c1243da27ce19f67eab9453fb1ed4cadb5276a5be5ac307c5",
+      "source_patch": "patches/amax_slots.patch"
+    },
+    "combine_sliced": {
+      "native_sha256": "fd9b33818dea02a2528b09ce28d912f3267073349f5d1f134525a47e10809888",
+      "source_patch": "patches/combine_sliced.patch"
+    },
+    "combine_sliced_local": {
+      "native_sha256": "fd9b33818dea02a2528b09ce28d912f3267073349f5d1f134525a47e10809888",
+      "source_patch": "patches/combine_sliced_local.patch"
+    },
+    "combine_sliced_local_v2": {
+      "native_sha256": "fd9b33818dea02a2528b09ce28d912f3267073349f5d1f134525a47e10809888",
+      "source_patch": "patches/combine_sliced_local_v2.patch"
+    },
+    "combined": {
+      "native_sha256": "9507ad6d57657b5c1243da27ce19f67eab9453fb1ed4cadb5276a5be5ac307c5",
+      "source_patch": "patches/combined.patch"
+    },
+    "combined_v2": {
+      "native_sha256": "9507ad6d57657b5c1243da27ce19f67eab9453fb1ed4cadb5276a5be5ac307c5",
+      "source_patch": "patches/combined_v2.patch"
+    },
+    "combo": {
+      "native_sha256": "d5db22c461cacd3249baf3876567f2ae6b4270c5d96bc19415a55f9b22f464fa",
+      "source_patch": "patches/combo.patch"
+    },
+    "counts_phase_envelope_probe": {
+      "native_sha256": "11e536fbc778b5773c6040b0663ab209b5fbb774792f1a40d0235db9fd10f578",
+      "source_patch": "patches/counts_phase_envelope_probe.patch"
+    },
+    "counts_phase_envelope_probe_v2": {
+      "native_sha256": "11e536fbc778b5773c6040b0663ab209b5fbb774792f1a40d0235db9fd10f578",
+      "source_patch": "patches/counts_phase_envelope_probe_v2.patch"
+    },
+    "decode16_release": {
+      "native_sha256": "fd9b33818dea02a2528b09ce28d912f3267073349f5d1f134525a47e10809888",
+      "source_patch": "patches/decode16_release.patch"
+    },
+    "decode_batch16": {
+      "native_sha256": "fd9b33818dea02a2528b09ce28d912f3267073349f5d1f134525a47e10809888",
+      "source_patch": "patches/decode_batch16.patch"
+    },
+    "decode_batch4": {
+      "native_sha256": "fd9b33818dea02a2528b09ce28d912f3267073349f5d1f134525a47e10809888",
+      "source_patch": "patches/decode_batch4.patch"
+    },
+    "dynamic_l1_pair_fixture": {
+      "native_sha256": "0b0d8d72a91aec6021729b1b0100b8832dd48a4f9ee1b585b93b13f3f13e7f95",
+      "source_patch": "patches/dynamic_l1_pair_fixture.patch"
+    },
+    "early_combine": {
+      "native_sha256": "c859d1c5c65da164e7be086574c5997d0b1d8a138cefb173daa5528f2ebf3350",
+      "source_patch": "patches/early_combine.patch"
+    },
+    "early_combine_nodefer": {
+      "native_sha256": "c859d1c5c65da164e7be086574c5997d0b1d8a138cefb173daa5528f2ebf3350",
+      "source_patch": "patches/early_combine_nodefer.patch"
+    },
+    "early_evict": {
+      "native_sha256": "8b72914091df1c1a81d0bbd822374174b2938b8cbb8d29e30967dcd8bc3fd099",
+      "source_patch": "patches/early_evict.patch"
+    },
+    "early_frag_end": {
+      "native_sha256": "9507ad6d57657b5c1243da27ce19f67eab9453fb1ed4cadb5276a5be5ac307c5",
+      "source_patch": "patches/early_frag_end.patch"
+    },
+    "early_release": {
+      "native_sha256": "8b72914091df1c1a81d0bbd822374174b2938b8cbb8d29e30967dcd8bc3fd099",
+      "source_patch": "patches/early_release.patch"
+    },
+    "evict_first": {
+      "native_sha256": "8b72914091df1c1a81d0bbd822374174b2938b8cbb8d29e30967dcd8bc3fd099",
+      "source_patch": "patches/evict_first.patch"
+    },
+    "evict_sf_first": {
+      "native_sha256": "8b72914091df1c1a81d0bbd822374174b2938b8cbb8d29e30967dcd8bc3fd099",
+      "source_patch": "patches/evict_sf_first.patch"
+    },
+    "evict_sf_last": {
+      "native_sha256": "8b72914091df1c1a81d0bbd822374174b2938b8cbb8d29e30967dcd8bc3fd099",
+      "source_patch": "patches/evict_sf_last.patch"
+    },
+    "expert_kmajor": {
+      "native_sha256": "8b72914091df1c1a81d0bbd822374174b2938b8cbb8d29e30967dcd8bc3fd099",
+      "source_patch": "patches/expert_kmajor.patch"
+    },
+    "full_pair_skip": {
+      "native_sha256": "fd9b33818dea02a2528b09ce28d912f3267073349f5d1f134525a47e10809888",
+      "source_patch": "patches/full_pair_skip.patch"
+    },
+    "grid_b_issue_probe": {
+      "native_sha256": "11e536fbc778b5773c6040b0663ab209b5fbb774792f1a40d0235db9fd10f578",
+      "source_patch": "patches/grid_b_issue_probe.patch"
+    },
+    "grid_b_issue_probe56": {
+      "native_sha256": "11e536fbc778b5773c6040b0663ab209b5fbb774792f1a40d0235db9fd10f578",
+      "source_patch": "patches/grid_b_issue_probe56.patch"
+    },
+    "grid_b_leader": {
+      "native_sha256": "11e536fbc778b5773c6040b0663ab209b5fbb774792f1a40d0235db9fd10f578",
+      "source_patch": "patches/grid_b_leader.patch"
+    },
+    "grid_b_sfb_first": {
+      "native_sha256": "11e536fbc778b5773c6040b0663ab209b5fbb774792f1a40d0235db9fd10f578",
+      "source_patch": "patches/grid_b_sfb_first.patch"
+    },
+    "grid_combine_all_cta_wait": {
+      "native_sha256": "11e536fbc778b5773c6040b0663ab209b5fbb774792f1a40d0235db9fd10f578",
+      "source_patch": "patches/grid_combine_all_cta_wait.patch"
+    },
+    "grid_combine_all_cta_wait_inline": {
+      "native_sha256": "11e536fbc778b5773c6040b0663ab209b5fbb774792f1a40d0235db9fd10f578",
+      "source_patch": "patches/grid_combine_all_cta_wait_inline.patch"
+    },
+    "grid_combine_all_cta_wait_trap": {
+      "native_sha256": "11e536fbc778b5773c6040b0663ab209b5fbb774792f1a40d0235db9fd10f578",
+      "source_patch": "patches/grid_combine_all_cta_wait_trap.patch"
+    },
+    "grid_direct_head_counts": {
+      "native_sha256": "11e536fbc778b5773c6040b0663ab209b5fbb774792f1a40d0235db9fd10f578",
+      "source_patch": "patches/grid_direct_head_counts.patch"
+    },
+    "grid_direct_head_nonzero_counts": {
+      "native_sha256": "11e536fbc778b5773c6040b0663ab209b5fbb774792f1a40d0235db9fd10f578",
+      "source_patch": "patches/grid_direct_head_nonzero_counts.patch"
+    },
+    "grid_head_counts_last_arrival": {
+      "native_sha256": "11e536fbc778b5773c6040b0663ab209b5fbb774792f1a40d0235db9fd10f578",
+      "source_patch": "patches/grid_head_counts_last_arrival.patch"
+    },
+    "grid_head_last_clean": {
+      "native_sha256": "11e536fbc778b5773c6040b0663ab209b5fbb774792f1a40d0235db9fd10f578",
+      "source_patch": "patches/grid_head_last_clean.patch"
+    },
+    "grid_l2_deep_b7": {
+      "native_sha256": "11e536fbc778b5773c6040b0663ab209b5fbb774792f1a40d0235db9fd10f578",
+      "source_patch": "patches/grid_l2_deep_b7.patch"
+    },
+    "grid_l2_deep_b7_joint_l1": {
+      "native_sha256": "11e536fbc778b5773c6040b0663ab209b5fbb774792f1a40d0235db9fd10f578",
+      "source_patch": "patches/grid_l2_deep_b7_joint_l1.patch"
+    },
+    "grid_l2_joint_b7": {
+      "native_sha256": "11e536fbc778b5773c6040b0663ab209b5fbb774792f1a40d0235db9fd10f578",
+      "source_patch": "patches/grid_l2_joint_b7.patch"
+    },
+    "grid_l2_joint_b8": {
+      "native_sha256": "11e536fbc778b5773c6040b0663ab209b5fbb774792f1a40d0235db9fd10f578",
+      "source_patch": "patches/grid_l2_joint_b8.patch"
+    },
+    "grid_l2_only_b8": {
+      "native_sha256": "11e536fbc778b5773c6040b0663ab209b5fbb774792f1a40d0235db9fd10f578",
+      "source_patch": "patches/grid_l2_only_b8.patch"
+    },
+    "grid_l2_only_b8_static": {
+      "native_sha256": "11e536fbc778b5773c6040b0663ab209b5fbb774792f1a40d0235db9fd10f578",
+      "source_patch": "patches/grid_l2_only_b8_static.patch"
+    },
+    "grid_lag14_group3": {
+      "native_sha256": "11e536fbc778b5773c6040b0663ab209b5fbb774792f1a40d0235db9fd10f578",
+      "source_patch": "patches/grid_lag14_group3.patch"
+    },
+    "grid_lag16_group1": {
+      "native_sha256": "11e536fbc778b5773c6040b0663ab209b5fbb774792f1a40d0235db9fd10f578",
+      "source_patch": "patches/grid_lag16_group1.patch"
+    },
+    "grid_last_arrival_barrier": {
+      "native_sha256": "11e536fbc778b5773c6040b0663ab209b5fbb774792f1a40d0235db9fd10f578",
+      "source_patch": "patches/grid_last_arrival_barrier.patch"
+    },
+    "grid_loader_swap_ab": {
+      "native_sha256": "11e536fbc778b5773c6040b0663ab209b5fbb774792f1a40d0235db9fd10f578",
+      "source_patch": "patches/grid_loader_swap_ab.patch"
+    },
+    "grid_loader_xor2": {
+      "native_sha256": "11e536fbc778b5773c6040b0663ab209b5fbb774792f1a40d0235db9fd10f578",
+      "source_patch": "patches/grid_loader_xor2.patch"
+    },
+    "grid_offset_vector_batch": {
+      "native_sha256": "11e536fbc778b5773c6040b0663ab209b5fbb774792f1a40d0235db9fd10f578",
+      "source_patch": "patches/grid_offset_vector_batch.patch"
+    },
+    "grid_offset_vector_swizzle": {
+      "native_sha256": "11e536fbc778b5773c6040b0663ab209b5fbb774792f1a40d0235db9fd10f578",
+      "source_patch": "patches/grid_offset_vector_swizzle.patch"
+    },
+    "grid_phase_envelope_generator_incomplete": {
+      "native_sha256": "11e536fbc778b5773c6040b0663ab209b5fbb774792f1a40d0235db9fd10f578",
+      "source_patch": "patches/grid_phase_envelope_generator_incomplete.patch"
+    },
+    "grid_phase_envelope_probe": {
+      "native_sha256": "11e536fbc778b5773c6040b0663ab209b5fbb774792f1a40d0235db9fd10f578",
+      "source_patch": "patches/grid_phase_envelope_probe.patch"
+    },
+    "grid_phase_envelope_probe_ordered": {
+      "native_sha256": "11e536fbc778b5773c6040b0663ab209b5fbb774792f1a40d0235db9fd10f578",
+      "source_patch": "patches/grid_phase_envelope_probe_ordered.patch"
+    },
+    "grid_phase_envelope_probe_reset": {
+      "native_sha256": "11e536fbc778b5773c6040b0663ab209b5fbb774792f1a40d0235db9fd10f578",
+      "source_patch": "patches/grid_phase_envelope_probe_reset.patch"
+    },
+    "grid_producer56": {
+      "native_sha256": "11e536fbc778b5773c6040b0663ab209b5fbb774792f1a40d0235db9fd10f578",
+      "source_patch": "patches/grid_producer56.patch"
+    },
+    "grid_readiness_probe": {
+      "native_sha256": "11e536fbc778b5773c6040b0663ab209b5fbb774792f1a40d0235db9fd10f578",
+      "source_patch": "patches/grid_readiness_probe.patch"
+    },
+    "grid_readiness_probe_serial": {
+      "native_sha256": "11e536fbc778b5773c6040b0663ab209b5fbb774792f1a40d0235db9fd10f578",
+      "source_patch": "patches/grid_readiness_probe_serial.patch"
+    },
+    "grid_readiness_probe_store": {
+      "native_sha256": "11e536fbc778b5773c6040b0663ab209b5fbb774792f1a40d0235db9fd10f578",
+      "source_patch": "patches/grid_readiness_probe_store.patch"
+    },
+    "grid_split_full": {
+      "native_sha256": "11e536fbc778b5773c6040b0663ab209b5fbb774792f1a40d0235db9fd10f578",
+      "source_patch": "patches/grid_split_full.patch"
+    },
+    "head_b4_dynamic_l1": {
+      "native_sha256": "11e536fbc778b5773c6040b0663ab209b5fbb774792f1a40d0235db9fd10f578",
+      "source_patch": "patches/head_b4_dynamic_l1.patch"
+    },
+    "head_b8_early_fragment_fence": {
+      "native_sha256": "11e536fbc778b5773c6040b0663ab209b5fbb774792f1a40d0235db9fd10f578",
+      "source_patch": "patches/head_b8_early_fragment_fence.patch"
+    },
+    "head_b8_likely_n8": {
+      "native_sha256": "11e536fbc778b5773c6040b0663ab209b5fbb774792f1a40d0235db9fd10f578",
+      "source_patch": "patches/head_b8_likely_n8.patch"
+    },
+    "head_b8_likely_path": {
+      "native_sha256": "11e536fbc778b5773c6040b0663ab209b5fbb774792f1a40d0235db9fd10f578",
+      "source_patch": "patches/head_b8_likely_path.patch"
+    },
+    "head_cleanup_counts": {
+      "native_sha256": "11e536fbc778b5773c6040b0663ab209b5fbb774792f1a40d0235db9fd10f578",
+      "source_patch": "patches/head_cleanup_counts.patch"
+    },
+    "head_completion_g16": {
+      "native_sha256": "11e536fbc778b5773c6040b0663ab209b5fbb774792f1a40d0235db9fd10f578",
+      "source_patch": "patches/head_completion_g16.patch"
+    },
+    "head_completion_g8": {
+      "native_sha256": "11e536fbc778b5773c6040b0663ab209b5fbb774792f1a40d0235db9fd10f578",
+      "source_patch": "patches/head_completion_g8.patch"
+    },
+    "head_counts_dual_warp": {
+      "native_sha256": "11e536fbc778b5773c6040b0663ab209b5fbb774792f1a40d0235db9fd10f578",
+      "source_patch": "patches/head_counts_dual_warp.patch"
+    },
+    "head_counts_u32": {
+      "native_sha256": "11e536fbc778b5773c6040b0663ab209b5fbb774792f1a40d0235db9fd10f578",
+      "source_patch": "patches/head_counts_u32.patch"
+    },
+    "head_direct": {
+      "native_sha256": "9507ad6d57657b5c1243da27ce19f67eab9453fb1ed4cadb5276a5be5ac307c5",
+      "source_patch": "patches/head_direct.patch"
+    },
+    "head_dynamic_l1_after_first": {
+      "native_sha256": "11e536fbc778b5773c6040b0663ab209b5fbb774792f1a40d0235db9fd10f578",
+      "source_patch": "patches/head_dynamic_l1_after_first.patch"
+    },
+    "head_dynamic_l1_all": {
+      "native_sha256": "11e536fbc778b5773c6040b0663ab209b5fbb774792f1a40d0235db9fd10f578",
+      "source_patch": "patches/head_dynamic_l1_all.patch"
+    },
+    "head_early_count_flags": {
+      "native_sha256": "11e536fbc778b5773c6040b0663ab209b5fbb774792f1a40d0235db9fd10f578",
+      "source_patch": "patches/head_early_count_flags.patch"
+    },
+    "head_half_b_credits": {
+      "native_sha256": "11e536fbc778b5773c6040b0663ab209b5fbb774792f1a40d0235db9fd10f578",
+      "source_patch": "patches/head_half_b_credits.patch"
+    },
+    "head_half_b_overlap": {
+      "native_sha256": "11e536fbc778b5773c6040b0663ab209b5fbb774792f1a40d0235db9fd10f578",
+      "source_patch": "patches/head_half_b_overlap.patch"
+    },
+    "head_half_b_transport": {
+      "native_sha256": "11e536fbc778b5773c6040b0663ab209b5fbb774792f1a40d0235db9fd10f578",
+      "source_patch": "patches/head_half_b_transport.patch"
+    },
+    "head_int4_ldmatrix": {
+      "native_sha256": "11e536fbc778b5773c6040b0663ab209b5fbb774792f1a40d0235db9fd10f578",
+      "source_patch": "patches/head_int4_ldmatrix.patch"
+    },
+    "head_int4_ldmatrix_n8": {
+      "native_sha256": "11e536fbc778b5773c6040b0663ab209b5fbb774792f1a40d0235db9fd10f578",
+      "source_patch": "patches/head_int4_ldmatrix_n8.patch"
+    },
+    "head_int4_ldmatrix_n8_constraints": {
+      "native_sha256": "11e536fbc778b5773c6040b0663ab209b5fbb774792f1a40d0235db9fd10f578",
+      "source_patch": "patches/head_int4_ldmatrix_n8_constraints.patch"
+    },
+    "head_int4_ldmatrix_rows": {
+      "native_sha256": "11e536fbc778b5773c6040b0663ab209b5fbb774792f1a40d0235db9fd10f578",
+      "source_patch": "patches/head_int4_ldmatrix_rows.patch"
+    },
+    "head_l1_tail_split": {
+      "native_sha256": "11e536fbc778b5773c6040b0663ab209b5fbb774792f1a40d0235db9fd10f578",
+      "source_patch": "patches/head_l1_tail_split.patch"
+    },
+    "head_l1_tail_split_cold_onefrag": {
+      "native_sha256": "11e536fbc778b5773c6040b0663ab209b5fbb774792f1a40d0235db9fd10f578",
+      "source_patch": "patches/head_l1_tail_split_cold_onefrag.patch"
+    },
+    "head_l1_tail_split_early_fence_r224": {
+      "native_sha256": "11e536fbc778b5773c6040b0663ab209b5fbb774792f1a40d0235db9fd10f578",
+      "source_patch": "patches/head_l1_tail_split_early_fence_r224.patch"
+    },
+    "head_l1_tail_split_early_fence_r232": {
+      "native_sha256": "11e536fbc778b5773c6040b0663ab209b5fbb774792f1a40d0235db9fd10f578",
+      "source_patch": "patches/head_l1_tail_split_early_fence_r232.patch"
+    },
+    "head_l1_tail_split_inline": {
+      "native_sha256": "11e536fbc778b5773c6040b0663ab209b5fbb774792f1a40d0235db9fd10f578",
+      "source_patch": "patches/head_l1_tail_split_inline.patch"
+    },
+    "head_l1_tail_split_inline_r232": {
+      "native_sha256": "11e536fbc778b5773c6040b0663ab209b5fbb774792f1a40d0235db9fd10f578",
+      "source_patch": "patches/head_l1_tail_split_inline_r232.patch"
+    },
+    "head_l1_tail_split_inline_r232_stage_reset": {
+      "native_sha256": "11e536fbc778b5773c6040b0663ab209b5fbb774792f1a40d0235db9fd10f578",
+      "source_patch": "patches/head_l1_tail_split_inline_r232_stage_reset.patch"
+    },
+    "head_l1_tail_split_n8": {
+      "native_sha256": "11e536fbc778b5773c6040b0663ab209b5fbb774792f1a40d0235db9fd10f578",
+      "source_patch": "patches/head_l1_tail_split_n8.patch"
+    },
+    "head_l1_tail_split_n8_cold_onefrag": {
+      "native_sha256": "11e536fbc778b5773c6040b0663ab209b5fbb774792f1a40d0235db9fd10f578",
+      "source_patch": "patches/head_l1_tail_split_n8_cold_onefrag.patch"
+    },
+    "head_l1_tail_split_onefrag_r224": {
+      "native_sha256": "11e536fbc778b5773c6040b0663ab209b5fbb774792f1a40d0235db9fd10f578",
+      "source_patch": "patches/head_l1_tail_split_onefrag_r224.patch"
+    },
+    "head_l1_tail_split_onefrag_r232": {
+      "native_sha256": "11e536fbc778b5773c6040b0663ab209b5fbb774792f1a40d0235db9fd10f578",
+      "source_patch": "patches/head_l1_tail_split_onefrag_r232.patch"
+    },
+    "head_l1_tail_split_reload_r224": {
+      "native_sha256": "11e536fbc778b5773c6040b0663ab209b5fbb774792f1a40d0235db9fd10f578",
+      "source_patch": "patches/head_l1_tail_split_reload_r224.patch"
+    },
+    "head_l1_tail_split_reload_r232": {
+      "native_sha256": "11e536fbc778b5773c6040b0663ab209b5fbb774792f1a40d0235db9fd10f578",
+      "source_patch": "patches/head_l1_tail_split_reload_r232.patch"
+    },
+    "head_l1_tail_split_reload_r232_stage_reset": {
+      "native_sha256": "11e536fbc778b5773c6040b0663ab209b5fbb774792f1a40d0235db9fd10f578",
+      "source_patch": "patches/head_l1_tail_split_reload_r232_stage_reset.patch"
+    },
+    "head_ldmatrix_b8_s6": {
+      "native_sha256": "d823f283164286082cf174bfd17030bbbd3a7ee2aa5dd9b7708a95afc2631f82",
+      "source_patch": "patches/head_ldmatrix_b8_s6.patch"
+    },
+    "head_ldmatrix_bulk_pair": {
+      "native_sha256": "11e536fbc778b5773c6040b0663ab209b5fbb774792f1a40d0235db9fd10f578",
+      "source_patch": "patches/head_ldmatrix_bulk_pair.patch"
+    },
+    "head_ldmatrix_pair_barrier": {
+      "native_sha256": "11e536fbc778b5773c6040b0663ab209b5fbb774792f1a40d0235db9fd10f578",
+      "source_patch": "patches/head_ldmatrix_pair_barrier.patch"
+    },
+    "head_ldmatrix_sf_global_early": {
+      "native_sha256": "11e536fbc778b5773c6040b0663ab209b5fbb774792f1a40d0235db9fd10f578",
+      "source_patch": "patches/head_ldmatrix_sf_global_early.patch"
+    },
+    "head_ldmatrix_sf_global_late": {
+      "native_sha256": "11e536fbc778b5773c6040b0663ab209b5fbb774792f1a40d0235db9fd10f578",
+      "source_patch": "patches/head_ldmatrix_sf_global_late.patch"
+    },
+    "head_math_stage_reset": {
+      "native_sha256": "11e536fbc778b5773c6040b0663ab209b5fbb774792f1a40d0235db9fd10f578",
+      "source_patch": "patches/head_math_stage_reset.patch"
+    },
+    "head_narrow_n128_cd_alias": {
+      "native_sha256": "c18f59bf8c8a1a75e144f3108f6636a36f2e628f5ec299864e1af9a4988b4b25",
+      "source_patch": "patches/head_narrow_n128_cd_alias.patch"
+    },
+    "head_narrow_n128_one_wg": {
+      "native_sha256": "a777e1f94da4a0ddf063357183c3020bd1a221d0f1f91195d52b462cf2b42d7f",
+      "source_patch": "patches/head_narrow_n128_one_wg.patch"
+    },
+    "head_narrow_n128_s8": {
+      "native_sha256": "02b3e3609827bbeadfe630da6b64d0ce79d05e4e4ce018496cedab7cb6b8f7c4",
+      "source_patch": "patches/head_narrow_n128_s8.patch"
+    },
+    "head_narrow_n128_two_cta": {
+      "native_sha256": "2fd540ade7efef60902c54875e677a0c9e9182a041a9094861d7e244405fa61a",
+      "source_patch": "patches/head_narrow_n128_two_cta.patch"
+    },
+    "head_narrow_n128_two_cta_a7": {
+      "native_sha256": "df799b82192afb0f91f6a81721d2e3af163bc700e88d0b17bbd9878264521fd6",
+      "source_patch": "patches/head_narrow_n128_two_cta_a7.patch"
+    },
+    "head_narrow_n128_two_cta_a8": {
+      "native_sha256": "8b36870a3618906f08dec1feb5d31ce72c3a1eb3d41b56b13c1858d52c838bfa",
+      "source_patch": "patches/head_narrow_n128_two_cta_a8.patch"
+    },
+    "head_narrow_n128_two_cta_signed": {
+      "native_sha256": "2fd540ade7efef60902c54875e677a0c9e9182a041a9094861d7e244405fa61a",
+      "source_patch": "patches/head_narrow_n128_two_cta_signed.patch"
+    },
+    "head_pair_fixture": {
+      "native_sha256": "71be741500a54c3fb3f89ffcce7ea54651e00694b2d8ef51598801ddfdd8edc0",
+      "source_patch": "patches/head_pair_fixture.patch"
+    },
+    "head_pair_fixture_v2": {
+      "native_sha256": "0b0d8d72a91aec6021729b1b0100b8832dd48a4f9ee1b585b93b13f3f13e7f95",
+      "source_patch": "patches/head_pair_fixture_v2.patch"
+    },
+    "head_pdl_off": {
+      "native_sha256": "150a935e0ce9e11b35615ccfefb79af617a819c0acf2ac29496ea32b15acbb0a",
+      "source_patch": "patches/head_pdl_off.patch"
+    },
+    "head_prefix_flat": {
+      "native_sha256": "11e536fbc778b5773c6040b0663ab209b5fbb774792f1a40d0235db9fd10f578",
+      "source_patch": "patches/head_prefix_flat.patch"
+    },
+    "head_prefix_skip_zero": {
+      "native_sha256": "11e536fbc778b5773c6040b0663ab209b5fbb774792f1a40d0235db9fd10f578",
+      "source_patch": "patches/head_prefix_skip_zero.patch"
+    },
+    "head_pruned_descriptors": {
+      "native_sha256": "11e536fbc778b5773c6040b0663ab209b5fbb774792f1a40d0235db9fd10f578",
+      "source_patch": "patches/head_pruned_descriptors.patch"
+    },
+    "head_pruned_descriptors_v2": {
+      "native_sha256": "11e536fbc778b5773c6040b0663ab209b5fbb774792f1a40d0235db9fd10f578",
+      "source_patch": "patches/head_pruned_descriptors_v2.patch"
+    },
+    "head_rank_counts_acquire": {
+      "native_sha256": "11e536fbc778b5773c6040b0663ab209b5fbb774792f1a40d0235db9fd10f578",
+      "source_patch": "patches/head_rank_counts_acquire.patch"
+    },
+    "head_rank_recv_counts": {
+      "native_sha256": "11e536fbc778b5773c6040b0663ab209b5fbb774792f1a40d0235db9fd10f578",
+      "source_patch": "patches/head_rank_recv_counts.patch"
+    },
+    "head_routing_joins_last": {
+      "native_sha256": "11e536fbc778b5773c6040b0663ab209b5fbb774792f1a40d0235db9fd10f578",
+      "source_patch": "patches/head_routing_joins_last.patch"
+    },
+    "head_routing_joins_nonzero": {
+      "native_sha256": "11e536fbc778b5773c6040b0663ab209b5fbb774792f1a40d0235db9fd10f578",
+      "source_patch": "patches/head_routing_joins_nonzero.patch"
+    },
+    "head_scheduler_prefix": {
+      "native_sha256": "11e536fbc778b5773c6040b0663ab209b5fbb774792f1a40d0235db9fd10f578",
+      "source_patch": "patches/head_scheduler_prefix.patch"
+    },
+    "head_shared_recv_counts": {
+      "native_sha256": "11e536fbc778b5773c6040b0663ab209b5fbb774792f1a40d0235db9fd10f578",
+      "source_patch": "patches/head_shared_recv_counts.patch"
+    },
+    "head_single_prologue_barrier": {
+      "native_sha256": "11e536fbc778b5773c6040b0663ab209b5fbb774792f1a40d0235db9fd10f578",
+      "source_patch": "patches/head_single_prologue_barrier.patch"
+    },
+    "kmajor": {
+      "native_sha256": "8b72914091df1c1a81d0bbd822374174b2938b8cbb8d29e30967dcd8bc3fd099",
+      "source_patch": "patches/kmajor.patch"
+    },
+    "l1_swizzle": {
+      "native_sha256": "b8d0fca16f758e53657067f57e3eaa8c3bc0a6bc8afc6e3b0c1130e1ed486124",
+      "source_patch": "patches/l1_swizzle.patch"
+    },
+    "l2_swizzle": {
+      "native_sha256": "ba4c7dfc4e032a64218bb2a79a44bd291ebe356594aad099bd1ba220c7f57d02",
+      "source_patch": "patches/l2_swizzle.patch"
+    },
+    "lag": {
+      "native_sha256": "67f37fba9d1f258b5b6aaf0bbaa00dd6fefd289702f0b2c72d907e1a368719ba",
+      "source_patch": "patches/lag.patch"
+    },
+    "ldmatrix_group_pair_fixture": {
+      "native_sha256": "0b0d8d72a91aec6021729b1b0100b8832dd48a4f9ee1b585b93b13f3f13e7f95",
+      "source_patch": "patches/ldmatrix_group_pair_fixture.patch"
+    },
+    "ldmatrix_n8_pair_fixture": {
+      "native_sha256": "0b0d8d72a91aec6021729b1b0100b8832dd48a4f9ee1b585b93b13f3f13e7f95",
+      "source_patch": "patches/ldmatrix_n8_pair_fixture.patch"
+    },
+    "ldmatrix_pair_fixture": {
+      "native_sha256": "0b0d8d72a91aec6021729b1b0100b8832dd48a4f9ee1b585b93b13f3f13e7f95",
+      "source_patch": "patches/ldmatrix_pair_fixture.patch"
+    },
+    "math_probe_decode": {
+      "native_sha256": "11e536fbc778b5773c6040b0663ab209b5fbb774792f1a40d0235db9fd10f578",
+      "source_patch": "patches/math_probe_decode.patch"
+    },
+    "math_probe_empty": {
+      "native_sha256": "11e536fbc778b5773c6040b0663ab209b5fbb774792f1a40d0235db9fd10f578",
+      "source_patch": "patches/math_probe_empty.patch"
+    },
+    "math_probe_issue": {
+      "native_sha256": "11e536fbc778b5773c6040b0663ab209b5fbb774792f1a40d0235db9fd10f578",
+      "source_patch": "patches/math_probe_issue.patch"
+    },
+    "math_probe_mma_wait": {
+      "native_sha256": "11e536fbc778b5773c6040b0663ab209b5fbb774792f1a40d0235db9fd10f578",
+      "source_patch": "patches/math_probe_mma_wait.patch"
+    },
+    "math_probe_promote_release": {
+      "native_sha256": "11e536fbc778b5773c6040b0663ab209b5fbb774792f1a40d0235db9fd10f578",
+      "source_patch": "patches/math_probe_promote_release.patch"
+    },
+    "math_probe_scale_prefetch": {
+      "native_sha256": "11e536fbc778b5773c6040b0663ab209b5fbb774792f1a40d0235db9fd10f578",
+      "source_patch": "patches/math_probe_scale_prefetch.patch"
+    },
+    "math_probe_step": {
+      "native_sha256": "11e536fbc778b5773c6040b0663ab209b5fbb774792f1a40d0235db9fd10f578",
+      "source_patch": "patches/math_probe_step.patch"
+    },
+    "math_probe_tma_wait": {
+      "native_sha256": "11e536fbc778b5773c6040b0663ab209b5fbb774792f1a40d0235db9fd10f578",
+      "source_patch": "patches/math_probe_tma_wait.patch"
+    },
+    "merged_sf": {
+      "native_sha256": "47ca2442fa02bfed9f002fbe3774d0fa4d0148f0bf1cc8ef08d1042dd25238f2",
+      "source_patch": "patches/merged_sf.patch"
+    },
+    "mma_sync": {
+      "native_sha256": "8b72914091df1c1a81d0bbd822374174b2938b8cbb8d29e30967dcd8bc3fd099",
+      "source_patch": "patches/mma_sync.patch"
+    },
+    "n8_phase_envelope_probe": {
+      "native_sha256": "11e536fbc778b5773c6040b0663ab209b5fbb774792f1a40d0235db9fd10f578",
+      "source_patch": "patches/n8_phase_envelope_probe.patch"
+    },
+    "offset_adaptive6": {
+      "native_sha256": "ee66b8f5842729d0d9b4b34cbd7d73ee5a037e064ff60a0a5c77b97f389f5a74",
+      "source_patch": "patches/offset_adaptive6.patch"
+    },
+    "offset_bias_accum": {
+      "native_sha256": "fd9b33818dea02a2528b09ce28d912f3267073349f5d1f134525a47e10809888",
+      "source_patch": "patches/offset_bias_accum.patch"
+    },
+    "offset_bm8_one_wg": {
+      "native_sha256": "cc3334e1c2bb05615b57405e1b94416f5c23a5f5605dbe87c8a901bff369d9cf",
+      "source_patch": "patches/offset_bm8_one_wg.patch"
+    },
+    "offset_bm8_one_wg_counter": {
+      "native_sha256": "cc3334e1c2bb05615b57405e1b94416f5c23a5f5605dbe87c8a901bff369d9cf",
+      "source_patch": "patches/offset_bm8_one_wg_counter.patch"
+    },
+    "offset_bm8_one_wg_double232": {
+      "native_sha256": "cc3334e1c2bb05615b57405e1b94416f5c23a5f5605dbe87c8a901bff369d9cf",
+      "source_patch": "patches/offset_bm8_one_wg_double232.patch"
+    },
+    "offset_bm8_one_wg_two_counter": {
+      "native_sha256": "280f62bd1f3dea29f0d04d570033d5d993cf4a80e3fc2a21dd4b3fea59e53328",
+      "source_patch": "patches/offset_bm8_one_wg_two_counter.patch"
+    },
+    "offset_bm8_one_wg_two_cta": {
+      "native_sha256": "280f62bd1f3dea29f0d04d570033d5d993cf4a80e3fc2a21dd4b3fea59e53328",
+      "source_patch": "patches/offset_bm8_one_wg_two_cta.patch"
+    },
+    "offset_bm8_one_wg_two_double200": {
+      "native_sha256": "280f62bd1f3dea29f0d04d570033d5d993cf4a80e3fc2a21dd4b3fea59e53328",
+      "source_patch": "patches/offset_bm8_one_wg_two_double200.patch"
+    },
+    "offset_bm8_one_wg_v2": {
+      "native_sha256": "cc3334e1c2bb05615b57405e1b94416f5c23a5f5605dbe87c8a901bff369d9cf",
+      "source_patch": "patches/offset_bm8_one_wg_v2.patch"
+    },
+    "offset_bm8_one_wg_v3": {
+      "native_sha256": "cc3334e1c2bb05615b57405e1b94416f5c23a5f5605dbe87c8a901bff369d9cf",
+      "source_patch": "patches/offset_bm8_one_wg_v3.patch"
+    },
+    "offset_bm8_one_wg_v4": {
+      "native_sha256": "cc3334e1c2bb05615b57405e1b94416f5c23a5f5605dbe87c8a901bff369d9cf",
+      "source_patch": "patches/offset_bm8_one_wg_v4.patch"
+    },
+    "offset_bm8_s4": {
+      "native_sha256": "552a6d1a78c3e7e012e18d496cf884a06d18b959636f200b1dbed005a7ca01ea",
+      "source_patch": "patches/offset_bm8_s4.patch"
+    },
+    "offset_bm8_sliced": {
+      "native_sha256": "552a6d1a78c3e7e012e18d496cf884a06d18b959636f200b1dbed005a7ca01ea",
+      "source_patch": "patches/offset_bm8_sliced.patch"
+    },
+    "offset_bm8_sliced_s8": {
+      "native_sha256": "d04d2ee7aac46b1e653c7b47d4f71eabfc0033cda8e01548126736aa9d63ceef",
+      "source_patch": "patches/offset_bm8_sliced_s8.patch"
+    },
+    "offset_bm8_two_r96p48": {
+      "native_sha256": "00779e607ea7441e2bab347bf69bcd9556586fa6e08be7f189af74cd208cd22c",
+      "source_patch": "patches/offset_bm8_two_r96p48.patch"
+    },
+    "offset_bm8_two_s4": {
+      "native_sha256": "00779e607ea7441e2bab347bf69bcd9556586fa6e08be7f189af74cd208cd22c",
+      "source_patch": "patches/offset_bm8_two_s4.patch"
+    },
+    "offset_bm8_two_sliced": {
+      "native_sha256": "00779e607ea7441e2bab347bf69bcd9556586fa6e08be7f189af74cd208cd22c",
+      "source_patch": "patches/offset_bm8_two_sliced.patch"
+    },
+    "offset_both_sum": {
+      "native_sha256": "fd9b33818dea02a2528b09ce28d912f3267073349f5d1f134525a47e10809888",
+      "source_patch": "patches/offset_both_sum.patch"
+    },
+    "offset_bulk_prefetch16": {
+      "native_sha256": "11e536fbc778b5773c6040b0663ab209b5fbb774792f1a40d0235db9fd10f578",
+      "source_patch": "patches/offset_bulk_prefetch16.patch"
+    },
+    "offset_bulk_prefetch4": {
+      "native_sha256": "11e536fbc778b5773c6040b0663ab209b5fbb774792f1a40d0235db9fd10f578",
+      "source_patch": "patches/offset_bulk_prefetch4.patch"
+    },
+    "offset_bulk_prefetch8": {
+      "native_sha256": "11e536fbc778b5773c6040b0663ab209b5fbb774792f1a40d0235db9fd10f578",
+      "source_patch": "patches/offset_bulk_prefetch8.patch"
+    },
+    "offset_clean": {
+      "native_sha256": "11e536fbc778b5773c6040b0663ab209b5fbb774792f1a40d0235db9fd10f578",
+      "source_patch": "patches/offset_clean.patch"
+    },
+    "offset_combine_grid": {
+      "native_sha256": "11e536fbc778b5773c6040b0663ab209b5fbb774792f1a40d0235db9fd10f578",
+      "source_patch": "patches/offset_combine_grid.patch"
+    },
+    "offset_combine_grid_cg": {
+      "native_sha256": "11e536fbc778b5773c6040b0663ab209b5fbb774792f1a40d0235db9fd10f578",
+      "source_patch": "patches/offset_combine_grid_cg.patch"
+    },
+    "offset_combine_grid_clean": {
+      "native_sha256": "11e536fbc778b5773c6040b0663ab209b5fbb774792f1a40d0235db9fd10f578",
+      "source_patch": "patches/offset_combine_grid_clean.patch"
+    },
+    "offset_combine_grid_warp4": {
+      "native_sha256": "11e536fbc778b5773c6040b0663ab209b5fbb774792f1a40d0235db9fd10f578",
+      "source_patch": "patches/offset_combine_grid_warp4.patch"
+    },
+    "offset_consumer_wait_warp": {
+      "native_sha256": "11e536fbc778b5773c6040b0663ab209b5fbb774792f1a40d0235db9fd10f578",
+      "source_patch": "patches/offset_consumer_wait_warp.patch"
+    },
+    "offset_deep_b7": {
+      "native_sha256": "11e536fbc778b5773c6040b0663ab209b5fbb774792f1a40d0235db9fd10f578",
+      "source_patch": "patches/offset_deep_b7.patch"
+    },
+    "offset_epi_pack": {
+      "native_sha256": "fd9b33818dea02a2528b09ce28d912f3267073349f5d1f134525a47e10809888",
+      "source_patch": "patches/offset_epi_pack.patch"
+    },
+    "offset_epi_redux": {
+      "native_sha256": "fd9b33818dea02a2528b09ce28d912f3267073349f5d1f134525a47e10809888",
+      "source_patch": "patches/offset_epi_redux.patch"
+    },
+    "offset_joint_b5": {
+      "native_sha256": "11e536fbc778b5773c6040b0663ab209b5fbb774792f1a40d0235db9fd10f578",
+      "source_patch": "patches/offset_joint_b5.patch"
+    },
+    "offset_joint_b6": {
+      "native_sha256": "11e536fbc778b5773c6040b0663ab209b5fbb774792f1a40d0235db9fd10f578",
+      "source_patch": "patches/offset_joint_b6.patch"
+    },
+    "offset_joint_b7": {
+      "native_sha256": "11e536fbc778b5773c6040b0663ab209b5fbb774792f1a40d0235db9fd10f578",
+      "source_patch": "patches/offset_joint_b7.patch"
+    },
+    "offset_kxor": {
+      "native_sha256": "fd9b33818dea02a2528b09ce28d912f3267073349f5d1f134525a47e10809888",
+      "source_patch": "patches/offset_kxor.patch"
+    },
+    "offset_l1_sum": {
+      "native_sha256": "fd9b33818dea02a2528b09ce28d912f3267073349f5d1f134525a47e10809888",
+      "source_patch": "patches/offset_l1_sum.patch"
+    },
+    "offset_l2_sum": {
+      "native_sha256": "fd9b33818dea02a2528b09ce28d912f3267073349f5d1f134525a47e10809888",
+      "source_patch": "patches/offset_l2_sum.patch"
+    },
+    "offset_lookahead": {
+      "native_sha256": "fd9b33818dea02a2528b09ce28d912f3267073349f5d1f134525a47e10809888",
+      "source_patch": "patches/offset_lookahead.patch"
+    },
+    "offset_mma": {
+      "native_sha256": "fd9b33818dea02a2528b09ce28d912f3267073349f5d1f134525a47e10809888",
+      "source_patch": "patches/offset_mma.patch"
+    },
+    "offset_onefrag": {
+      "native_sha256": "fd9b33818dea02a2528b09ce28d912f3267073349f5d1f134525a47e10809888",
+      "source_patch": "patches/offset_onefrag.patch"
+    },
+    "offset_ready": {
+      "native_sha256": "fd9b33818dea02a2528b09ce28d912f3267073349f5d1f134525a47e10809888",
+      "source_patch": "patches/offset_ready.patch"
+    },
+    "offset_release": {
+      "native_sha256": "fd9b33818dea02a2528b09ce28d912f3267073349f5d1f134525a47e10809888",
+      "source_patch": "patches/offset_release.patch"
+    },
+    "offset_scoped": {
+      "native_sha256": "fd9b33818dea02a2528b09ce28d912f3267073349f5d1f134525a47e10809888",
+      "source_patch": "patches/offset_scoped.patch"
+    },
+    "offset_scoped_prmt": {
+      "native_sha256": "fd9b33818dea02a2528b09ce28d912f3267073349f5d1f134525a47e10809888",
+      "source_patch": "patches/offset_scoped_prmt.patch"
+    },
+    "offset_scoped_prmt_v2": {
+      "native_sha256": "fd9b33818dea02a2528b09ce28d912f3267073349f5d1f134525a47e10809888",
+      "source_patch": "patches/offset_scoped_prmt_v2.patch"
+    },
+    "offset_scoped_recode": {
+      "native_sha256": "fd9b33818dea02a2528b09ce28d912f3267073349f5d1f134525a47e10809888",
+      "source_patch": "patches/offset_scoped_recode.patch"
+    },
+    "offset_scoped_xoradd": {
+      "native_sha256": "fd9b33818dea02a2528b09ce28d912f3267073349f5d1f134525a47e10809888",
+      "source_patch": "patches/offset_scoped_xoradd.patch"
+    },
+    "offset_split_b": {
+      "native_sha256": "fd9b33818dea02a2528b09ce28d912f3267073349f5d1f134525a47e10809888",
+      "source_patch": "patches/offset_split_b.patch"
+    },
+    "offset_split_b_v2": {
+      "native_sha256": "fd9b33818dea02a2528b09ce28d912f3267073349f5d1f134525a47e10809888",
+      "source_patch": "patches/offset_split_b_v2.patch"
+    },
+    "offset_tile_kmajor": {
+      "native_sha256": "fd9b33818dea02a2528b09ce28d912f3267073349f5d1f134525a47e10809888",
+      "source_patch": "patches/offset_tile_kmajor.patch"
+    },
+    "offset_tile_xor": {
+      "native_sha256": "fd9b33818dea02a2528b09ce28d912f3267073349f5d1f134525a47e10809888",
+      "source_patch": "patches/offset_tile_xor.patch"
+    },
+    "offset_two_inflight": {
+      "native_sha256": "11e536fbc778b5773c6040b0663ab209b5fbb774792f1a40d0235db9fd10f578",
+      "source_patch": "patches/offset_two_inflight.patch"
+    },
+    "offset_two_inflight_group4": {
+      "native_sha256": "11e536fbc778b5773c6040b0663ab209b5fbb774792f1a40d0235db9fd10f578",
+      "source_patch": "patches/offset_two_inflight_group4.patch"
+    },
+    "offset_two_inflight_group8": {
+      "native_sha256": "11e536fbc778b5773c6040b0663ab209b5fbb774792f1a40d0235db9fd10f578",
+      "source_patch": "patches/offset_two_inflight_group8.patch"
+    },
+    "offset_two_inflight_pair": {
+      "native_sha256": "11e536fbc778b5773c6040b0663ab209b5fbb774792f1a40d0235db9fd10f578",
+      "source_patch": "patches/offset_two_inflight_pair.patch"
+    },
+    "offset_two_inflight_pair_b8": {
+      "native_sha256": "11e536fbc778b5773c6040b0663ab209b5fbb774792f1a40d0235db9fd10f578",
+      "source_patch": "patches/offset_two_inflight_pair_b8.patch"
+    },
+    "offset_two_inflight_readonly": {
+      "native_sha256": "11e536fbc778b5773c6040b0663ab209b5fbb774792f1a40d0235db9fd10f578",
+      "source_patch": "patches/offset_two_inflight_readonly.patch"
+    },
+    "output8": {
+      "native_sha256": "ba4c7dfc4e032a64218bb2a79a44bd291ebe356594aad099bd1ba220c7f57d02",
+      "source_patch": "patches/output8.patch"
+    },
+    "output8_clean": {
+      "native_sha256": "ba4c7dfc4e032a64218bb2a79a44bd291ebe356594aad099bd1ba220c7f57d02",
+      "source_patch": "patches/output8_clean.patch"
+    },
+    "output8_sf": {
+      "native_sha256": "ba4c7dfc4e032a64218bb2a79a44bd291ebe356594aad099bd1ba220c7f57d02",
+      "source_patch": "patches/output8_sf.patch"
+    },
+    "phase_trace": {
+      "native_sha256": "fd9b33818dea02a2528b09ce28d912f3267073349f5d1f134525a47e10809888",
+      "source_patch": "patches/phase_trace.patch"
+    },
+    "prefetch4": {
+      "native_sha256": "8b72914091df1c1a81d0bbd822374174b2938b8cbb8d29e30967dcd8bc3fd099",
+      "source_patch": "patches/prefetch4.patch"
+    },
+    "prefetch8": {
+      "native_sha256": "8b72914091df1c1a81d0bbd822374174b2938b8cbb8d29e30967dcd8bc3fd099",
+      "source_patch": "patches/prefetch8.patch"
+    },
+    "prefix_pair_fixture": {
+      "native_sha256": "0b0d8d72a91aec6021729b1b0100b8832dd48a4f9ee1b585b93b13f3f13e7f95",
+      "source_patch": "patches/prefix_pair_fixture.patch"
+    },
+    "producer_decode": {
+      "native_sha256": "175216df584ba4b6229122e943af0ff9b16cbacef8579d2a22f4b6422dfb771e",
+      "source_patch": "patches/producer_decode.patch"
+    },
+    "producer_decode4": {
+      "native_sha256": "d594c277234e9ac2b6430d32adfb6338c3ba04c4778bba23a2ccdac47ad13b72",
+      "source_patch": "patches/producer_decode4.patch"
+    },
+    "producer_decode8": {
+      "native_sha256": "e314041daf2bc5c6dd32bfca1fb9ddb69a7c46e91e6a8bcbd843c42593228a65",
+      "source_patch": "patches/producer_decode8.patch"
+    },
+    "ready_decode": {
+      "native_sha256": "9507ad6d57657b5c1243da27ce19f67eab9453fb1ed4cadb5276a5be5ac307c5",
+      "source_patch": "patches/ready_decode.patch"
+    },
+    "reg24": {
+      "native_sha256": "fd9b33818dea02a2528b09ce28d912f3267073349f5d1f134525a47e10809888",
+      "source_patch": "patches/reg24.patch"
+    },
+    "reg32": {
+      "native_sha256": "fd9b33818dea02a2528b09ce28d912f3267073349f5d1f134525a47e10809888",
+      "source_patch": "patches/reg32.patch"
+    },
+    "reg64": {
+      "native_sha256": "9507ad6d57657b5c1243da27ce19f67eab9453fb1ed4cadb5276a5be5ac307c5",
+      "source_patch": "patches/reg64.patch"
+    },
+    "reg80": {
+      "native_sha256": "9507ad6d57657b5c1243da27ce19f67eab9453fb1ed4cadb5276a5be5ac307c5",
+      "source_patch": "patches/reg80.patch"
+    },
+    "release_before_promote": {
+      "native_sha256": "fd9b33818dea02a2528b09ce28d912f3267073349f5d1f134525a47e10809888",
+      "source_patch": "patches/release_before_promote.patch"
+    },
+    "retained": {
+      "native_sha256": "11e536fbc778b5773c6040b0663ab209b5fbb774792f1a40d0235db9fd10f578",
+      "source_patch": "patches/retained.patch"
+    },
+    "retained_candidate": {
+      "native_sha256": "fd9b33818dea02a2528b09ce28d912f3267073349f5d1f134525a47e10809888",
+      "source_patch": "patches/retained_candidate.patch"
+    },
+    "retained_clean": {
+      "native_sha256": "fd9b33818dea02a2528b09ce28d912f3267073349f5d1f134525a47e10809888",
+      "source_patch": "patches/retained_clean.patch"
+    },
+    "retained_sf_last": {
+      "native_sha256": "fd9b33818dea02a2528b09ce28d912f3267073349f5d1f134525a47e10809888",
+      "source_patch": "patches/retained_sf_last.patch"
+    },
+    "retained_sfb_last": {
+      "native_sha256": "fd9b33818dea02a2528b09ce28d912f3267073349f5d1f134525a47e10809888",
+      "source_patch": "patches/retained_sfb_last.patch"
+    },
+    "retained_staged": {
+      "native_sha256": "11e536fbc778b5773c6040b0663ab209b5fbb774792f1a40d0235db9fd10f578",
+      "source_patch": "patches/retained_staged.patch"
+    },
+    "retained_static": {
+      "native_sha256": "fd9b33818dea02a2528b09ce28d912f3267073349f5d1f134525a47e10809888",
+      "source_patch": "patches/retained_static.patch"
+    },
+    "retained_static_serial": {
+      "native_sha256": "fd9b33818dea02a2528b09ce28d912f3267073349f5d1f134525a47e10809888",
+      "source_patch": "patches/retained_static_serial.patch"
+    },
+    "rs64": {
+      "native_sha256": "986f0ef5c2baca638c3d3c6ac31cb1aae0e07bd3ac4fadb0650427dc1ac4436b",
+      "source_patch": "patches/rs64.patch"
+    },
+    "rs64_compact": {
+      "native_sha256": "986f0ef5c2baca638c3d3c6ac31cb1aae0e07bd3ac4fadb0650427dc1ac4436b",
+      "source_patch": "patches/rs64_compact.patch"
+    },
+    "rs64_v2": {
+      "native_sha256": "986f0ef5c2baca638c3d3c6ac31cb1aae0e07bd3ac4fadb0650427dc1ac4436b",
+      "source_patch": "patches/rs64_v2.patch"
+    },
+    "sf_first": {
+      "native_sha256": "9507ad6d57657b5c1243da27ce19f67eab9453fb1ed4cadb5276a5be5ac307c5",
+      "source_patch": "patches/sf_first.patch"
+    },
+    "sf_prefetch": {
+      "native_sha256": "9507ad6d57657b5c1243da27ce19f67eab9453fb1ed4cadb5276a5be5ac307c5",
+      "source_patch": "patches/sf_prefetch.patch"
+    },
+    "sfa_trim": {
+      "native_sha256": "9507ad6d57657b5c1243da27ce19f67eab9453fb1ed4cadb5276a5be5ac307c5",
+      "source_patch": "patches/sfa_trim.patch"
+    },
+    "single_expand": {
+      "native_sha256": "bf7095566586b10813181018a38a2e524de5f02545e54b674c33f2d7be2eec8c",
+      "source_patch": "patches/single_expand.patch"
+    },
+    "single_frag": {
+      "native_sha256": "9507ad6d57657b5c1243da27ce19f67eab9453fb1ed4cadb5276a5be5ac307c5",
+      "source_patch": "patches/single_frag.patch"
+    },
+    "single_frag_uniform": {
+      "native_sha256": "9507ad6d57657b5c1243da27ce19f67eab9453fb1ed4cadb5276a5be5ac307c5",
+      "source_patch": "patches/single_frag_uniform.patch"
+    },
+    "slice2": {
+      "native_sha256": "e06f5e84c6c9fbcbfe0e0a6a18542ac925ee535f023cc92f2a421cda67ba0fba",
+      "source_patch": "patches/slice2.patch"
+    },
+    "slice4": {
+      "native_sha256": "9507ad6d57657b5c1243da27ce19f67eab9453fb1ed4cadb5276a5be5ac307c5",
+      "source_patch": "patches/slice4.patch"
+    },
+    "stage_pair": {
+      "native_sha256": "fd9b33818dea02a2528b09ce28d912f3267073349f5d1f134525a47e10809888",
+      "source_patch": "patches/stage_pair.patch"
+    },
+    "stage_pair_skip": {
+      "native_sha256": "fd9b33818dea02a2528b09ce28d912f3267073349f5d1f134525a47e10809888",
+      "source_patch": "patches/stage_pair_skip.patch"
+    },
+    "static_stage": {
+      "native_sha256": "7548f2687aecab34964f8d17023768c7e3c1b11b765acf175efa49dd3ba6eddb",
+      "source_patch": "patches/static_stage.patch"
+    },
+    "two_cta": {
+      "native_sha256": "44089ed3990ca6140163effb77270ed9f53ab18a758ce04d7761c3f8ae5117f0",
+      "source_patch": "patches/two_cta.patch"
+    },
+    "two_cta3": {
+      "native_sha256": "bb233e1c257c734cf8da7311bb587e12039e2f2d148abac8f33c5e55ec3fcdac",
+      "source_patch": "patches/two_cta3.patch"
+    },
+    "two_cta3_v2": {
+      "native_sha256": "bf06f0513170b6fdbc1f3dc4e13bab3f351026afe3dab2d5a0f63da5cef30abf",
+      "source_patch": "patches/two_cta3_v2.patch"
+    },
+    "vector_load": {
+      "native_sha256": "986f0ef5c2baca638c3d3c6ac31cb1aae0e07bd3ac4fadb0650427dc1ac4436b",
+      "source_patch": "patches/vector_load.patch"
+    },
+    "wave": {
+      "native_sha256": "ef9c11ea2a068f091ddde4fd78272d03362e44aa60193af8614687f3bde416c9",
+      "source_patch": "patches/wave.patch"
+    },
+    "xoradd_adaptive_b4": {
+      "native_sha256": "562d2000b08050a47d49107e58835b5d9cf4dd4f8c8d707b39321478d30f6496",
+      "source_patch": "patches/xoradd_adaptive_b4.patch"
+    },
+    "xoradd_adaptive_b4_v2": {
+      "native_sha256": "6f01cfb36245c770f7979798e1182f2ee428f8b0df4e844e46d0db744cfb8294",
+      "source_patch": "patches/xoradd_adaptive_b4_v2.patch"
+    }
+  },
+  "native_builds": {
+    "a8_build": {
+      "host_patch": "patches/a8_build_host.patch",
+      "native_sha256": "295110cdaba33037d5f9e9219758152f0e2d4162103ef99ba32516d5c351fbef"
+    },
+    "a8_v2_build": {
+      "host_patch": "patches/a8_v2_build_host.patch",
+      "native_sha256": "8b72914091df1c1a81d0bbd822374174b2938b8cbb8d29e30967dcd8bc3fd099"
+    },
+    "adaptive6_build": {
+      "host_patch": "patches/adaptive6_build_host.patch",
+      "native_sha256": "08f8b2fe771250da6bd00a95934a7637b15163ccecf25794c93ae5bd6b2b3392"
+    },
+    "adaptive_build": {
+      "host_patch": "patches/adaptive_build_host.patch",
+      "native_sha256": "0c274c0ebc3332dcb7cb478fc27d8f31bf4acc35cf9103b556f480b9e991d1a4"
+    },
+    "combo_build": {
+      "host_patch": "patches/combo_build_host.patch",
+      "native_sha256": "d5db22c461cacd3249baf3876567f2ae6b4270c5d96bc19415a55f9b22f464fa"
+    },
+    "early_combine_build": {
+      "host_patch": "patches/early_combine_build_host.patch",
+      "native_sha256": "c859d1c5c65da164e7be086574c5997d0b1d8a138cefb173daa5528f2ebf3350"
+    },
+    "head_ldmatrix_b8_s6_build": {
+      "host_patch": "patches/head_ldmatrix_b8_s6_build_host.patch",
+      "native_sha256": "d823f283164286082cf174bfd17030bbbd3a7ee2aa5dd9b7708a95afc2631f82"
+    },
+    "head_narrow_n128_cd_alias_build": {
+      "host_patch": "patches/head_narrow_n128_cd_alias_build_host.patch",
+      "native_sha256": "c18f59bf8c8a1a75e144f3108f6636a36f2e628f5ec299864e1af9a4988b4b25"
+    },
+    "head_narrow_n128_one_wg_build": {
+      "host_patch": "patches/head_narrow_n128_one_wg_build_host.patch",
+      "native_sha256": "a777e1f94da4a0ddf063357183c3020bd1a221d0f1f91195d52b462cf2b42d7f"
+    },
+    "head_narrow_n128_s8_build": {
+      "host_patch": "patches/head_narrow_n128_s8_build_host.patch",
+      "native_sha256": "02b3e3609827bbeadfe630da6b64d0ce79d05e4e4ce018496cedab7cb6b8f7c4"
+    },
+    "head_narrow_n128_two_cta_a7_build": {
+      "host_patch": "patches/head_narrow_n128_two_cta_a7_build_host.patch",
+      "native_sha256": "df799b82192afb0f91f6a81721d2e3af163bc700e88d0b17bbd9878264521fd6"
+    },
+    "head_narrow_n128_two_cta_a8_build": {
+      "host_patch": "patches/head_narrow_n128_two_cta_a8_build_host.patch",
+      "native_sha256": "8b36870a3618906f08dec1feb5d31ce72c3a1eb3d41b56b13c1858d52c838bfa"
+    },
+    "head_narrow_n128_two_cta_build": {
+      "host_patch": "patches/head_narrow_n128_two_cta_build_host.patch",
+      "native_sha256": "2fd540ade7efef60902c54875e677a0c9e9182a041a9094861d7e244405fa61a"
+    },
+    "head_pair_fixture_build": {
+      "host_patch": "patches/head_pair_fixture_build_host.patch",
+      "native_sha256": "71be741500a54c3fb3f89ffcce7ea54651e00694b2d8ef51598801ddfdd8edc0"
+    },
+    "head_pair_fixture_v2_build": {
+      "host_patch": "patches/head_pair_fixture_v2_build_host.patch",
+      "native_sha256": "0b0d8d72a91aec6021729b1b0100b8832dd48a4f9ee1b585b93b13f3f13e7f95"
+    },
+    "head_pdl_off_build": {
+      "host_patch": "patches/head_pdl_off_build_host.patch",
+      "native_sha256": "150a935e0ce9e11b35615ccfefb79af617a819c0acf2ac29496ea32b15acbb0a"
+    },
+    "l1_swizzle_build": {
+      "host_patch": "patches/l1_swizzle_build_host.patch",
+      "native_sha256": "b8d0fca16f758e53657067f57e3eaa8c3bc0a6bc8afc6e3b0c1130e1ed486124"
+    },
+    "lag_build": {
+      "host_patch": "patches/lag_build_host.patch",
+      "native_sha256": "67f37fba9d1f258b5b6aaf0bbaa00dd6fefd289702f0b2c72d907e1a368719ba"
+    },
+    "merged_sf_build": {
+      "host_patch": "patches/merged_sf_build_host.patch",
+      "native_sha256": "47ca2442fa02bfed9f002fbe3774d0fa4d0148f0bf1cc8ef08d1042dd25238f2"
+    },
+    "offset_adaptive6_build": {
+      "host_patch": "patches/offset_adaptive6_build_host.patch",
+      "native_sha256": "ee66b8f5842729d0d9b4b34cbd7d73ee5a037e064ff60a0a5c77b97f389f5a74"
+    },
+    "offset_bm8_one_wg_build": {
+      "host_patch": "patches/offset_bm8_one_wg_build_host.patch",
+      "native_sha256": "cc3334e1c2bb05615b57405e1b94416f5c23a5f5605dbe87c8a901bff369d9cf"
+    },
+    "offset_bm8_one_wg_two_cta_build": {
+      "host_patch": "patches/offset_bm8_one_wg_two_cta_build_host.patch",
+      "native_sha256": "280f62bd1f3dea29f0d04d570033d5d993cf4a80e3fc2a21dd4b3fea59e53328"
+    },
+    "offset_bm8_s4_build": {
+      "host_patch": "patches/offset_bm8_s4_build_host.patch",
+      "native_sha256": "552a6d1a78c3e7e012e18d496cf884a06d18b959636f200b1dbed005a7ca01ea"
+    },
+    "offset_bm8_sliced_s8_build": {
+      "host_patch": "patches/offset_bm8_sliced_s8_build_host.patch",
+      "native_sha256": "d04d2ee7aac46b1e653c7b47d4f71eabfc0033cda8e01548126736aa9d63ceef"
+    },
+    "offset_bm8_two_s4_build": {
+      "host_patch": "patches/offset_bm8_two_s4_build_host.patch",
+      "native_sha256": "00779e607ea7441e2bab347bf69bcd9556586fa6e08be7f189af74cd208cd22c"
+    },
+    "offset_clean_build": {
+      "host_patch": "patches/offset_clean_build_host.patch",
+      "native_sha256": "11e536fbc778b5773c6040b0663ab209b5fbb774792f1a40d0235db9fd10f578"
+    },
+    "output8_build": {
+      "host_patch": "patches/output8_build_host.patch",
+      "native_sha256": "ba4c7dfc4e032a64218bb2a79a44bd291ebe356594aad099bd1ba220c7f57d02"
+    },
+    "producer_decode4_build": {
+      "host_patch": "patches/producer_decode4_build_host.patch",
+      "native_sha256": "d594c277234e9ac2b6430d32adfb6338c3ba04c4778bba23a2ccdac47ad13b72"
+    },
+    "producer_decode8_build": {
+      "host_patch": "patches/producer_decode8_build_host.patch",
+      "native_sha256": "e314041daf2bc5c6dd32bfca1fb9ddb69a7c46e91e6a8bcbd843c42593228a65"
+    },
+    "producer_decode_build": {
+      "host_patch": "patches/producer_decode_build_host.patch",
+      "native_sha256": "175216df584ba4b6229122e943af0ff9b16cbacef8579d2a22f4b6422dfb771e"
+    },
+    "retained_build": {
+      "host_patch": "patches/retained_build_host.patch",
+      "native_sha256": "fd9b33818dea02a2528b09ce28d912f3267073349f5d1f134525a47e10809888"
+    },
+    "rs64_build": {
+      "host_patch": "patches/rs64_build_host.patch",
+      "native_sha256": "986f0ef5c2baca638c3d3c6ac31cb1aae0e07bd3ac4fadb0650427dc1ac4436b"
+    },
+    "single_expand_build": {
+      "host_patch": "patches/single_expand_build_host.patch",
+      "native_sha256": "bf7095566586b10813181018a38a2e524de5f02545e54b674c33f2d7be2eec8c"
+    },
+    "slice2_build": {
+      "host_patch": "patches/slice2_build_host.patch",
+      "native_sha256": "e06f5e84c6c9fbcbfe0e0a6a18542ac925ee535f023cc92f2a421cda67ba0fba"
+    },
+    "slice4_build": {
+      "host_patch": "patches/slice4_build_host.patch",
+      "native_sha256": "9507ad6d57657b5c1243da27ce19f67eab9453fb1ed4cadb5276a5be5ac307c5"
+    },
+    "two_cta3_build": {
+      "host_patch": "patches/two_cta3_build_host.patch",
+      "native_sha256": "bb233e1c257c734cf8da7311bb587e12039e2f2d148abac8f33c5e55ec3fcdac"
+    },
+    "two_cta3_v2_build": {
+      "host_patch": "patches/two_cta3_v2_build_host.patch",
+      "native_sha256": "bf06f0513170b6fdbc1f3dc4e13bab3f351026afe3dab2d5a0f63da5cef30abf"
+    },
+    "two_cta_build": {
+      "host_patch": "patches/two_cta_build_host.patch",
+      "native_sha256": "44089ed3990ca6140163effb77270ed9f53ab18a758ce04d7761c3f8ae5117f0"
+    },
+    "wave_build": {
+      "host_patch": "patches/wave_build_host.patch",
+      "native_sha256": "ef9c11ea2a068f091ddde4fd78272d03362e44aa60193af8614687f3bde416c9"
+    },
+    "xoradd_adaptive_b4_build": {
+      "host_patch": "patches/xoradd_adaptive_b4_build_host.patch",
+      "native_sha256": "562d2000b08050a47d49107e58835b5d9cf4dd4f8c8d707b39321478d30f6496"
+    },
+    "xoradd_adaptive_b4_v2_build": {
+      "host_patch": "patches/xoradd_adaptive_b4_v2_build_host.patch",
+      "native_sha256": "6f01cfb36245c770f7979798e1182f2ee428f8b0df4e844e46d0db744cfb8294"
+    }
+  }
+}

@@ -1,0 +1,9 @@
+# Direct CTA0 routing counts
+
+Hypothesis: the retained small-INT4 head reads routing twice, stores its first histogram in global send_count, clears the shared histogram, then rebuilds it while writing source indices. CTA0 subsequently reloads the global histogram, publishes remote counts and clears send_count. With CTA0 owning all source indices, its second-pass shared slot counters already equal the final histogram.
+
+Candidate grid_direct_head_counts skips the first count/offset pass only under the existing int4_head_only guard. It assigns slots from initially zero shared counts, synchronizes both dispatch warps, directly publishes all512 counts to their remote recv-count addresses, and synchronizes before reusing the shared region as tile table. The later system release flags, all acquire waits and rendezvous remain. Generic paths keep their existing global offsets and histogram flow. The ignored global send-count words remain zero from the preceding normal cleanup; the fast path neither consumes nor modifies them.
+
+This removes a routing read plus512 global stores,512 global loads and512 clears, while retaining one extra shared-storage lifetime barrier before tile-table initialization. It does not change token/expert assignment, scale precision, math or the native ABI. Test independent random/hot/masked/empty/uneven, same-Graph switching, DeepEP+DeepGEMM and B4/B8 full-call timing before any promotion.
+
+A second isolated variant skips stores for zero counts. The alternating destination bank was cleared during the preceding launch after all source count flags were acquired, before the all-rank pre-combine signal; subsequent launch writes are ordered after that signal. Initial buffers are zeroed. Thus every omitted zero is already zero, including random→hot→random and empty transitions. The release/acquire flags and bank cleanup remain unchanged.

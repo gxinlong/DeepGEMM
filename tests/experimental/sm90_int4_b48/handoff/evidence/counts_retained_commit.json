@@ -1,0 +1,25 @@
+{
+  "commit": "90d1c9b3c4930b4f97f328f7d7cf6d36a2463304",
+  "parent": "e902d3d9b7069c22c91b4aa50366c60f1676d81d",
+  "utc": "2026-12-10T23:30:17.717632+00:00",
+  "branch": "codex/sm90-int4-b48-throughput",
+  "paths": [
+    "deep_gemm/include/deep_gemm/impls/sm90_fp8_fp4_mega_moe.cuh",
+    "deep_gemm/include/deep_gemm/scheduler/sm90_fp8_fp4_mega_moe.cuh",
+    "tests/experimental/sm90_int4_b48/README.md"
+  ],
+  "headers": {
+    "deep_gemm/include/deep_gemm/impls/sm90_fp8_fp4_mega_moe.cuh": "5727e099b2f07fb97daeee663e3eb605b7bc2d8e5ec47aea0a401cae7f7330bb",
+    "deep_gemm/include/deep_gemm/scheduler/sm90_fp8_fp4_mega_moe.cuh": "a603529238acda3c52ec9ceb3a6431e81f49e125861053aa0162ae33572b8e7b"
+  },
+  "native_sha256": "11e536fbc778b5773c6040b0663ab209b5fbb774792f1a40d0235db9fd10f578",
+  "acceptance": "Repeated exact-source same-process gains; NCU medians; six exact formal cubins; numerical and generation checks",
+  "qualifications": [
+    "Independent-process B8 pairs are mixed and preserved",
+    "Pre-existing hot B17 bitwise-repeat limitation remains",
+    "Neither80% nor116.25us reached"
+  ],
+  "pushed": false,
+  "global_install_changed": false,
+  "service_changed": false
+}

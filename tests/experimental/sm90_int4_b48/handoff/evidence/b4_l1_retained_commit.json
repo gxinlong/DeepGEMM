@@ -1,0 +1,26 @@
+{
+  "commit": "28210323fd4deb269ea5d8346509773a9644d110",
+  "parent": "90d1c9b3c4930b4f97f328f7d7cf6d36a2463304",
+  "utc": "2026-12-11T00:27:17.073691+00:00",
+  "branch": "codex/sm90-int4-b48-throughput",
+  "paths": [
+    "deep_gemm/include/deep_gemm/impls/sm90_fp8_fp4_mega_moe.cuh",
+    "deep_gemm/include/deep_gemm/scheduler/sm90_fp8_fp4_mega_moe.cuh",
+    "tests/experimental/sm90_int4_b48/README.md"
+  ],
+  "headers": {
+    "deep_gemm/include/deep_gemm/impls/sm90_fp8_fp4_mega_moe.cuh": "90cce7d9fbf0dbe9773f7c100d2417f284f54d6a9bdad6f11b033d1b9b5c8323",
+    "deep_gemm/include/deep_gemm/scheduler/sm90_fp8_fp4_mega_moe.cuh": "c1ba62cb25483a3f92e2798b0c113f11af28fce25666aa04917127953285eb66"
+  },
+  "native_sha256": "11e536fbc778b5773c6040b0663ab209b5fbb774792f1a40d0235db9fd10f578",
+  "acceptance": "Instruction-matched B4 paired gains on two random seeds and hot routing; seed202 neutral; formal2560/generic and8 cubins",
+  "qualifications": [
+    "Initial285.696us NCU sample remains unexplained and retained",
+    "B8 dynamic choices rejected; B8/generic exercised instructions remain parent-identical",
+    "Prior hot B17 repeat-equality limitation remains",
+    "Neither80% nor116.25us reached"
+  ],
+  "pushed": false,
+  "global_install_changed": false,
+  "service_changed": false
+}

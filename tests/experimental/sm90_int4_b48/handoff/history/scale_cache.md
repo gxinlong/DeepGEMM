@@ -1,0 +1,17 @@
+# FP32 scale cache-residency diagnostic
+
+Parent e902d3d9, unchanged kernel and weight values. Exact prepared scales occupy16MiB for L1 and8MiB for L2. Querying the benchmark-compatible CUDA runtime reports50MiB L2,32,768,000 bytes maximum set-aside and128MiB maximum policy window on all eight GPUs. An initial query omitted the required compatibility-library path and returned driver error35; it is not evidence of unsupported hardware.
+
+[NVIDIA CUDA L2 cache control](https://docs.nvidia.com/cuda/cuda-programming-guide/04-special-topics/l2-cache-control.html) supports a graph-kernel access window and a process-context set-aside limit. This is a residency hint, not a guarantee for TMA. Prior EVICT_LAST-only SFB controls did not establish a gain; this test additionally reserves capacity and uses a verified graph-node range. Actual DRAM traffic must validate any proposed mechanism.
+
+Allocate one24MiB FP32 slab outside timing, copy both prepared scale tensors into contiguous views, and assert bitwise equality. Keep weight payloads, per-channel/K128 precision and JIT source unchanged. Set a hitRatio1/persisting/streaming window on the two captured Mega graph kernel nodes and read back the attributes before instantiation. A process-local24MiB set-aside is enabled only for Mega blocks. Before DeepEP blocks, reset persisting priorities and restore the original limit, so the reference retains normal cache capacity. Restore at exit. No machine-level or service configuration changes.
+
+Three controls: original separate scales with no policy, contiguous scales without policy, contiguous scales with policy. Same warm10, continuous100, nine alternating blocks, maximum rank then median; policy changes are outside Event/wall intervals. Post-policy output is compared again with DeepEP+DeepGEMM using unchanged0.03 tolerance. A hot-route control follows. No gain is inferred from support, successful setting or readback; promote only after full-call and traffic evidence.
+
+## Completed measurements
+
+Four jobs and all eight post-policy DeepEP+DeepGEMM comparisons passed. Original separate scales: B4/B8 Event/wall88.355/88.593 and125.172/125.415us. Contiguous slab:88.599/88.830 and124.746/124.964us. Persisting window:89.708/89.937 and126.436/126.674us. Hot persisting B4/B8:72.816/73.165 and99.540/99.896us. The policy regresses both random bounds. The slab-only sub-percent B8 difference has no demonstrated cross-seed benefit and is not promoted.
+
+Rank4 has53 active experts:333.447MB packed weights plus20.840MB nominal FP32 scales. NCU slab reads334.797/334.778/334.778MB at129.056/128.384/127.904us; persisting reads334.540/334.552/334.512MB at132.128/130.464/129.728us. DRAM percentages are77.445/77.852/78.145 versus75.662/76.634/77.052. All three samples are retained. Total reads are already near packed weights alone; this experiment does not expose a removable20.84MB scale stream. This is an aggregate-traffic inference, not a direct per-array hit measurement. The initial nominal6.25% scale fraction overestimated the additional DRAM headroom.
+
+No kernel, prepared-format, global device or service change is retained. Context limits are restored before reference blocks and at process exit. The retained checkout is clean at e902d3d9. Commands, graph attribute readbacks, post-policy correctness, all NCU samples/clocks and coarse telemetry are in analysis/scale_cache_evidence.json and scale_cache_ncu_full.json.

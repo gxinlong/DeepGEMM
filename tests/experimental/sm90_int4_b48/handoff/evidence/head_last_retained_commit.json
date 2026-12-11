@@ -1,0 +1,17 @@
+{
+  "commit": "e902d3d9b7069c22c91b4aa50366c60f1676d81d",
+  "parent": "c406966e8168981ec8a3fc471836d4082112b99e",
+  "utc": "2026-12-10T21:44:06.291478+00:00",
+  "branch": "codex/sm90-int4-b48-throughput",
+  "paths": [
+    "deep_gemm/include/deep_gemm/impls/sm90_fp8_fp4_mega_moe.cuh",
+    "tests/experimental/sm90_int4_b48/README.md",
+    "tests/experimental/sm90_int4_b48/test_barrier_generations.py"
+  ],
+  "header_sha256": "a711a624bdc500e49e2c4e808ef2406c3cc8becfd04d42e8773314193458632c",
+  "native_sha256": "11e536fbc778b5773c6040b0663ab209b5fbb774792f1a40d0235db9fd10f578",
+  "validation": "screen110, head_last_staged_sass.json, head_last_ncu.json; preserved generic B17 determinism qualification",
+  "pushed": false,
+  "global_install_changed": false,
+  "service_changed": false
+}

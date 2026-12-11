@@ -1,0 +1,130 @@
+{
+  "status": "numerical_checks_passed",
+  "original_strict_failure_preserved": true,
+  "history": "boundary_repeat_audit.json",
+  "rows": [
+    {
+      "kind": "control",
+      "cases": 60,
+      "max_relative_l2": 0.008357266895473003,
+      "nonidentical": [
+        {
+          "tokens": 17,
+          "route": "hot",
+          "rank": 3,
+          "replay": 2,
+          "finite": true,
+          "stats_equal": true,
+          "relative_l2": 0.0033250912092626095,
+          "repeat_equal": false,
+          "repeat_absmax": 0.00390625,
+          "differing_elements": 5028
+        },
+        {
+          "tokens": 17,
+          "route": "hot",
+          "rank": 3,
+          "replay": 2,
+          "finite": true,
+          "stats_equal": true,
+          "relative_l2": 0.0033250912092626095,
+          "repeat_equal": false,
+          "repeat_absmax": 0.00390625,
+          "differing_elements": 5028
+        }
+      ]
+    },
+    {
+      "kind": "trial",
+      "cases": 60,
+      "max_relative_l2": 0.008357266895473003,
+      "nonidentical": [
+        {
+          "tokens": 17,
+          "route": "hot",
+          "rank": 3,
+          "replay": 2,
+          "finite": true,
+          "stats_equal": true,
+          "relative_l2": 0.0032740854658186436,
+          "repeat_equal": false,
+          "repeat_absmax": 0.00390625,
+          "differing_elements": 5028
+        },
+        {
+          "tokens": 17,
+          "route": "hot",
+          "rank": 5,
+          "replay": 2,
+          "finite": true,
+          "stats_equal": true,
+          "relative_l2": 0.003144962713122368,
+          "repeat_equal": false,
+          "repeat_absmax": 0.00390625,
+          "differing_elements": 4129
+        },
+        {
+          "tokens": 17,
+          "route": "hot",
+          "rank": 7,
+          "replay": 2,
+          "finite": true,
+          "stats_equal": true,
+          "relative_l2": 0.0033351241145282984,
+          "repeat_equal": false,
+          "repeat_absmax": 0.0029296875,
+          "differing_elements": 5127
+        },
+        {
+          "tokens": 17,
+          "route": "hot",
+          "rank": 3,
+          "replay": 2,
+          "finite": true,
+          "stats_equal": true,
+          "relative_l2": 0.0034512169659137726,
+          "repeat_equal": false,
+          "repeat_absmax": 0.00390625,
+          "differing_elements": 5488
+        },
+        {
+          "tokens": 17,
+          "route": "hot",
+          "rank": 4,
+          "replay": 2,
+          "finite": true,
+          "stats_equal": true,
+          "relative_l2": 0.003005717182531953,
+          "repeat_equal": false,
+          "repeat_absmax": 0.00390625,
+          "differing_elements": 4265
+        },
+        {
+          "tokens": 17,
+          "route": "hot",
+          "rank": 3,
+          "replay": 2,
+          "finite": true,
+          "stats_equal": true,
+          "relative_l2": 0.0032740854658186436,
+          "repeat_equal": false,
+          "repeat_absmax": 0.00390625,
+          "differing_elements": 5028
+        },
+        {
+          "tokens": 17,
+          "route": "hot",
+          "rank": 5,
+          "replay": 2,
+          "finite": true,
+          "stats_equal": true,
+          "relative_l2": 0.003144962713122368,
+          "repeat_equal": false,
+          "repeat_absmax": 0.00390625,
+          "differing_elements": 4129
+        }
+      ]
+    }
+  ],
+  "qualification": "These are numerical/stats diagnostics, not an all-boundary bitwise pass. A pre-existing hot B17 repeat-equality limitation is preserved. One non-small trial template differs in instructions, so instruction identity does not establish its generic behavior; source scope and these numerical checks are separate evidence."
+}

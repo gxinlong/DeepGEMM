@@ -1,0 +1,17 @@
+{
+  "commit": "4e4b9621d408a14e853e8da24d2f1dacda845fe3",
+  "parent": "28210323fd4deb269ea5d8346509773a9644d110",
+  "branch": "codex/sm90-int4-b48-throughput",
+  "clean": true,
+  "time_ns": 1796966441008264098,
+  "headers": {
+    "deep_gemm/include/deep_gemm/impls/sm90_fp8_fp4_mega_moe.cuh": "0433326212c62c1686e4ef2d96fb36c74beaeaf9ab102f878d6dd62dbf5213e6",
+    "deep_gemm/include/deep_gemm/common/sm90_int4_decode.cuh": "e5bfeb1cd5e2e372f7b9a8882099e8d8db9075588117308e473a8b1d5cd2f26a"
+  },
+  "native_sha256": "11e536fbc778b5773c6040b0663ab209b5fbb774792f1a40d0235db9fd10f578",
+  "owner_head": "cc0f53ee5e7dd8219a26cb018ef4ecd7708ba681",
+  "pushed": false,
+  "globally_installed": false,
+  "service_changed": false,
+  "target_met": false
+}

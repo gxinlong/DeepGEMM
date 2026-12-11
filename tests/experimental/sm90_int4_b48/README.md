@@ -1,3 +1,5 @@
+> 接手入口：[完整交接文档](HANDOFF.md)。包含提交链、历史探索、复现步骤、已知失败与暂停状态。
+
 # SM90 INT4 × FP8 Mega MoE: N8 matrix loads
 
 **The stable 80% DRAM / 116.25 us B8 target remains unmet.** The latest uninstrumented seed101 control is86.321/86.548 us Event/wall for B4 and124.131/124.440 us for B8. N8 gains depend on routing, and capture-order bias qualifies sub-microsecond differences. Original timing samples and hot-route regressions are preserved below. These are synthetic operator measurements, not serving TPOT. Source: `runs/n8_phase_retained_control/result.json`.

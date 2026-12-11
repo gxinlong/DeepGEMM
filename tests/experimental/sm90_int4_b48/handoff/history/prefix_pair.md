@@ -1,0 +1,9 @@
+# Instruction-matched routing and scheduler prefix comparison
+
+Two independent controls use the immutable90d count-cache implementation as selector0. Selector1 is head_prefix_flat, selector2 is head_scheduler_prefix. The verified v2 native selector binary is reused without rebuilding. Complete source and scheduler headers are copied separately; legacy header filenames/macros are selector labels only. Current B4 retained282103 is not this control; no B4 result may be claimed versus282103 without a subsequent comparison/composition.
+
+Screen137 follows screen136 serially. Six exact-template CPU function bodies must match each independent binary before GPU measurement; then all six actual JIT bodies must match. On identical weights, inputs and symmetric buffers, require bitwise direct and captured outputs, followed by warm10 and nine forward/reverse continuous100 blocks with separate wall/Event measurements. Three random seeds101/202/303 plus hot routing are retained. No candidate is promoted solely from seed101 or favorable independent timing. Both token bounds remain in the fixture to expose regressions; the numerical reference/tolerances are unchanged.
+
+## Final result
+
+All four jobs and all six actual-JIT identity checks pass; all target binaries have zero stack/local instructions. Both candidates are rejected for random-route regressions across all three seeds. Flat routing B8 paired Event deltas are+0.054722/+0.518713/+0.144958us; scheduler lookup+2.270088/+3.016319/+3.449287us. Hot B8 also regresses+1.563520/+2.107525us respectively. Scheduler lookup improves hot B4 but loses every random B4 control, and does not replace retained282103. Screen135/136 resource audit covers14 terminal jobs,16 measured rows and18 actual templates. Evidence: analysis/prefix_pair_evidence.json, analysis/prefix_controls_evidence.json.

@@ -1,0 +1,11 @@
+# All-CTA completion observation
+
+The ordered phase probe places about4.3us between rank4 last math callback completion and the last pre-combine barrier exit in B8. This includes rank/CTA skew and publication, so it is not entirely removable communication. The current comm::nvlink_barrier first joins the math grid, signals peers on CTA0, then relays completion through another grid join.
+
+An existing helper mode accepts known_counter: every CTA leader snapshots the NVLink generation before the first grid join and waits directly on the generation's signal word. The helper retains the prologue grid join, CTA0 system-release signals, system-acquire polling and final CTA math-thread join, while omitting the second grid join. Use it only in kINT4SmallDecode. No new barrier protocol or counter allocation is introduced.
+
+The prologue orders all generation snapshots before CTA0 increments the counter. Future reuse of the alternating signal requires a prologue grid join; the ordinary and early-combine paths retain their first join, and future kernel launches honor the existing PDL dependency. Grid-sync high-bit sense remains valid with one join per call; no cleanup assumes it is zero. Check actual JIT spills and the original fallback path, random/hot/masked/empty/uneven correctness, repeated Graph replay and route switching. Only complete-call improvement can promote the change.
+
+The first direct use of the optional known-counter helper caused compiler outlining:24B stack,3 STL and11 CALL instructions (no allocator spills). It was not GPU-tested. The next control forces inlining only in a private copy of this helper; the generic helper remains unchanged. This isolates code-generation effects before timing.
+
+The attempted explicit __forceinline__ clone failed CPU compilation because CUTLASS_DEVICE already includes always_inline; it was not tested on GPU. The next private helper keeps the existing inline declaration and uses the existing SM90 trap-only assertion for the known-counter consistency check, preserving the predicate and failure behavior while avoiding the printf-backed assertion path. This source-control experiment separates assertion-related code generation from the synchronization change.

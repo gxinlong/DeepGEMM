@@ -1,0 +1,11 @@
+# Warp-prefix tile lookup
+
+Parent90d1c9b3, independent of B4 dynamic L1 and routing-prefix controls. The current bounded one-wave scheduler walks expert counts serially while advancing from each static L1 tile or dynamic L2 ticket. A CTA can skip many experts between tickets. Two32-element warp scans can instead calculate cumulative M-block ends once, then two ballots and a selected-lane shuffle identify the owning expert for a global M-block index.
+
+The candidate preserves exactly the expert-major static L1 tile sequence (CTA index plus multiples of132), the existing dynamic L2 atomic ticket sequence, the table-capacity end-marker check, and the unchanged B loader callback, readiness and publication protocols. It changes only ticket-to-expert lookup. Zero-count experts yield duplicate endpoints and cannot be selected by the strict pool-index comparison. Hot routes with multiple M blocks per expert are handled by ceil(count/BLOCK_M), not a one-row-block assumption. The total count is derived on device each call. No host routing trace or seed specialization.
+
+Scope guards require cached counts,64 local experts, one wave, cluster1, n-inner order, no lag/split-K/row-ordered tail. Generic branches remain untouched. The first experiment replaces both L1 and L2 walks; CPU compile must show zero target stack/local traffic. Run10 target cases and2560 generation transitions before complete-call Graph100 measurements, hot routing and immutable adjacent control. A successful screen requires instruction-verified cross-seed pairing before retention. If register pressure or startup scan overhead erases the gain, reject and record it.
+
+## Screening and random-seed rejection
+
+All five screen136 jobs pass, including2560-generation stress. Independent candidate Event B4/B8 is89.178238/125.983362us versus87.890882/125.238075us control. Hot candidate68.730559/99.586563us does not justify the random-route regression. Exact same-process random101/202/303 paired Event deltas are B4+0.851517/+0.918074/+0.994883us and B8+2.270088/+3.016319/+3.449287us. Reject this lookup rewrite. Fewer source-level expert-loop iterations do not establish a shorter critical path; do not attribute the regression to any particular hardware mechanism without additional evidence. No promotion.

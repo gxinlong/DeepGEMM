@@ -1,0 +1,405 @@
+{
+  "captured_at_utc": "2026-12-11T09:34:06.172128+00:00",
+  "optimization_status": "paused_at_user_request; handoff_only",
+  "repositories": {
+    "/gxl-workspace/github/sgl-project/DeepGEMM": {
+      "head": {
+        "args": [
+          "git",
+          "-C",
+          "/gxl-workspace/github/sgl-project/DeepGEMM",
+          "rev-parse",
+          "HEAD"
+        ],
+        "returncode": 0,
+        "stdout": "cc0f53ee5e7dd8219a26cb018ef4ecd7708ba681\n",
+        "stderr": ""
+      },
+      "branch": {
+        "args": [
+          "git",
+          "-C",
+          "/gxl-workspace/github/sgl-project/DeepGEMM",
+          "branch",
+          "--show-current"
+        ],
+        "returncode": 0,
+        "stdout": "dev\n",
+        "stderr": ""
+      },
+      "status": {
+        "args": [
+          "git",
+          "-C",
+          "/gxl-workspace/github/sgl-project/DeepGEMM",
+          "status",
+          "--short"
+        ],
+        "returncode": 0,
+        "stdout": "?? experiments/\n?? profile/\n",
+        "stderr": ""
+      },
+      "remotes": {
+        "args": [
+          "git",
+          "-C",
+          "/gxl-workspace/github/sgl-project/DeepGEMM",
+          "remote",
+          "-v"
+        ],
+        "returncode": 0,
+        "stdout": "origin\thttps://github.com/gxinlong/DeepGEMM.git (fetch)\norigin\thttps://github.com/gxinlong/DeepGEMM.git (push)\nsgl-project\thttps://github.com/sgl-project/DeepGEMM.git (fetch)\nsgl-project\thttps://github.com/sgl-project/DeepGEMM.git (push)\n",
+        "stderr": ""
+      }
+    },
+    "/gxl-workspace/github/sgl-project/DeepGEMM/experiments/sm90_int4_b48_20261210/retained": {
+      "head": {
+        "args": [
+          "git",
+          "-C",
+          "/gxl-workspace/github/sgl-project/DeepGEMM/experiments/sm90_int4_b48_20261210/retained",
+          "rev-parse",
+          "HEAD"
+        ],
+        "returncode": 0,
+        "stdout": "bcfd70af4d9bbd3947289b062b32aaaa5be49e19\n",
+        "stderr": ""
+      },
+      "branch": {
+        "args": [
+          "git",
+          "-C",
+          "/gxl-workspace/github/sgl-project/DeepGEMM/experiments/sm90_int4_b48_20261210/retained",
+          "branch",
+          "--show-current"
+        ],
+        "returncode": 0,
+        "stdout": "codex/sm90-int4-b48-throughput\n",
+        "stderr": ""
+      },
+      "status": {
+        "args": [
+          "git",
+          "-C",
+          "/gxl-workspace/github/sgl-project/DeepGEMM/experiments/sm90_int4_b48_20261210/retained",
+          "status",
+          "--short"
+        ],
+        "returncode": 0,
+        "stdout": "",
+        "stderr": ""
+      },
+      "remotes": {
+        "args": [
+          "git",
+          "-C",
+          "/gxl-workspace/github/sgl-project/DeepGEMM/experiments/sm90_int4_b48_20261210/retained",
+          "remote",
+          "-v"
+        ],
+        "returncode": 0,
+        "stdout": "origin\thttps://github.com/gxinlong/DeepGEMM.git (fetch)\norigin\thttps://github.com/gxinlong/DeepGEMM.git (push)\nsgl-project\thttps://github.com/sgl-project/DeepGEMM.git (fetch)\nsgl-project\thttps://github.com/sgl-project/DeepGEMM.git (push)\n",
+        "stderr": ""
+      }
+    },
+    "/gxl-workspace/sglang": {
+      "head": {
+        "args": [
+          "git",
+          "-C",
+          "/gxl-workspace/sglang",
+          "rev-parse",
+          "HEAD"
+        ],
+        "returncode": 0,
+        "stdout": "3db539e1b1e6de02e51098b9e7fcfa0754f7d4d9\n",
+        "stderr": ""
+      },
+      "branch": {
+        "args": [
+          "git",
+          "-C",
+          "/gxl-workspace/sglang",
+          "branch",
+          "--show-current"
+        ],
+        "returncode": 0,
+        "stdout": "codex/sm90-int4-mega-moe\n",
+        "stderr": ""
+      },
+      "status": {
+        "args": [
+          "git",
+          "-C",
+          "/gxl-workspace/sglang",
+          "status",
+          "--short"
+        ],
+        "returncode": 0,
+        "stdout": "?? agent_space/\n?? aim_infer\n?? cute_mma_demo/\n",
+        "stderr": ""
+      },
+      "remotes": {
+        "args": [
+          "git",
+          "-C",
+          "/gxl-workspace/sglang",
+          "remote",
+          "-v"
+        ],
+        "returncode": 0,
+        "stdout": "origin\thttps://github.com/gxinlong/sglang.git (fetch)\norigin\thttps://github.com/gxinlong/sglang.git (push)\nupstream\thttps://github.com/sgl-project/sglang.git (fetch)\nupstream\thttps://github.com/sgl-project/sglang.git (push)\n",
+        "stderr": ""
+      }
+    }
+  },
+  "worktrees": {
+    "args": [
+      "git",
+      "-C",
+      "/gxl-workspace/github/sgl-project/DeepGEMM",
+      "worktree",
+      "list",
+      "--porcelain"
+    ],
+    "returncode": 0,
+    "stdout": "worktree /gxl-workspace/github/sgl-project/DeepGEMM\nHEAD cc0f53ee5e7dd8219a26cb018ef4ecd7708ba681\nbranch refs/heads/dev\n\nworktree /gxl-workspace/github/sgl-project/DeepGEMM/experiments/sm90_int4_b48_20261210/retained\nHEAD bcfd70af4d9bbd3947289b062b32aaaa5be49e19\nbranch refs/heads/codex/sm90-int4-b48-throughput\n\n",
+    "stderr": ""
+  },
+  "submodules": {
+    "args": [
+      "git",
+      "-C",
+      "/gxl-workspace/github/sgl-project/DeepGEMM/experiments/sm90_int4_b48_20261210/retained",
+      "submodule",
+      "status"
+    ],
+    "returncode": 0,
+    "stdout": "-2c85f497547eb441f0fe80bfb0fb2e6f9add1719 third-party/cutlass\n-6e4bba88ee9e73a0986714f7f6bb45590ebeb04d third-party/deep_jit\n",
+    "stderr": ""
+  },
+  "commits": [
+    {
+      "sha": "eff4594490fd1fc8b1c5f32a72c12128bdd7a795",
+      "subject": "Add SM90 signed INT4 x FP8 Mega MoE decode support",
+      "changed_paths": [
+        "csrc/apis/sm90_fp8_fp4_mega.hpp",
+        "csrc/jit_kernels/impls/sm90_fp8_fp4_mega_moe.hpp",
+        "csrc/torch_library_api.cpp",
+        "deep_gemm/include/deep_gemm/common/sm90_int4_decode.cuh",
+        "deep_gemm/include/deep_gemm/impls/sm90_fp8_fp4_mega_moe.cuh",
+        "deep_gemm/mega/README_INT4_SM90.md",
+        "deep_gemm/mega/__init__.py",
+        "deep_gemm/mega/int4.py",
+        "develop_sgl_deep_gemm.sh",
+        "sgl_deep_gemm/__init__.py",
+        "sgl_deep_gemm/tests/bench_sm90_int4_mega_moe.py",
+        "sgl_deep_gemm/tests/test_sglang_sm90_int4.py",
+        "sgl_deep_gemm/tests/test_sm90_int4_mega_moe.py",
+        "sgl_deep_gemm/tests/test_sm90_int4_weights.py"
+      ]
+    },
+    {
+      "sha": "94bc0b51f60b7691aa68172bb92d4592e5167794",
+      "subject": "Support zero INT4 group scales and native W4AFP8 integration tests",
+      "changed_paths": [
+        "deep_gemm/mega/README_INT4_SM90.md",
+        "deep_gemm/mega/int4.py",
+        "sgl_deep_gemm/tests/test_sglang_sm90_int4.py",
+        "sgl_deep_gemm/tests/test_sm90_int4_weights.py"
+      ]
+    },
+    {
+      "sha": "dade60a730920fa7e41cdadc2e0effbb378759aa",
+      "subject": "Use packed MAD decoding for SM90 INT4 Mega MoE",
+      "changed_paths": [
+        "deep_gemm/include/deep_gemm/common/sm90_int4_decode.cuh",
+        "deep_gemm/mega/int4.py",
+        "sgl_deep_gemm/tests/test_sm90_int4_weights.py"
+      ]
+    },
+    {
+      "sha": "c643a1173a765814befc2b5762ba5430c9900ae4",
+      "subject": "Optimize SM90 INT4 Mega MoE for small EP8 decode batches",
+      "changed_paths": [
+        "csrc/jit_kernels/impls/sm90_fp8_fp4_mega_moe.hpp",
+        "deep_gemm/include/deep_gemm/impls/sm90_fp8_fp4_mega_moe.cuh",
+        "tests/experimental/sm90_int4_b48/README.md",
+        "tests/experimental/sm90_int4_b48/bench_b48.py",
+        "tests/experimental/sm90_int4_b48/reference_pipeline.py",
+        "tests/experimental/sm90_int4_b48/test_sm90_int4_mega_moe.py"
+      ]
+    },
+    {
+      "sha": "dafd8e4ce72d56eeccff6b5a7b40c5de89ac340c",
+      "subject": "Use Tensor Core INT4 offset correction and a compact B4 pipeline",
+      "changed_paths": [
+        "csrc/jit_kernels/impls/sm90_fp8_fp4_mega_moe.hpp",
+        "deep_gemm/include/deep_gemm/common/sm90_int4_decode.cuh",
+        "deep_gemm/include/deep_gemm/impls/sm90_fp8_fp4_mega_moe.cuh",
+        "deep_gemm/mega/int4.py",
+        "tests/experimental/sm90_int4_b48/README.md",
+        "tests/experimental/sm90_int4_b48/test_offset_extremes.py",
+        "tests/experimental/sm90_int4_b48/test_route_switch.py"
+      ]
+    },
+    {
+      "sha": "c406966e8168981ec8a3fc471836d4082112b99e",
+      "subject": "Optimize bounded INT4 Mega MoE combine ownership",
+      "changed_paths": [
+        "deep_gemm/include/deep_gemm/impls/sm90_fp8_fp4_mega_moe.cuh",
+        "tests/experimental/sm90_int4_b48/README.md"
+      ]
+    },
+    {
+      "sha": "e902d3d9b7069c22c91b4aa50366c60f1676d81d",
+      "subject": "Optimize bounded INT4 routing and rank completion on SM90",
+      "changed_paths": [
+        "deep_gemm/include/deep_gemm/impls/sm90_fp8_fp4_mega_moe.cuh",
+        "tests/experimental/sm90_int4_b48/README.md",
+        "tests/experimental/sm90_int4_b48/test_barrier_generations.py"
+      ]
+    },
+    {
+      "sha": "90d1c9b3c4930b4f97f328f7d7cf6d36a2463304",
+      "subject": "Reuse bounded INT4 receive counts across SM90 CTA roles",
+      "changed_paths": [
+        "deep_gemm/include/deep_gemm/impls/sm90_fp8_fp4_mega_moe.cuh",
+        "deep_gemm/include/deep_gemm/scheduler/sm90_fp8_fp4_mega_moe.cuh",
+        "tests/experimental/sm90_int4_b48/README.md"
+      ]
+    },
+    {
+      "sha": "28210323fd4deb269ea5d8346509773a9644d110",
+      "subject": "Dynamically assign first-GEMM tiles for bounded SM90 INT4 B4",
+      "changed_paths": [
+        "deep_gemm/include/deep_gemm/impls/sm90_fp8_fp4_mega_moe.cuh",
+        "deep_gemm/include/deep_gemm/scheduler/sm90_fp8_fp4_mega_moe.cuh",
+        "tests/experimental/sm90_int4_b48/README.md"
+      ]
+    },
+    {
+      "sha": "4e4b9621d408a14e853e8da24d2f1dacda845fe3",
+      "subject": "Use matrix loads for bounded SM90 INT4 N8 tiles",
+      "changed_paths": [
+        "deep_gemm/include/deep_gemm/common/sm90_int4_decode.cuh",
+        "deep_gemm/include/deep_gemm/impls/sm90_fp8_fp4_mega_moe.cuh",
+        "tests/experimental/sm90_int4_b48/README.md"
+      ]
+    },
+    {
+      "sha": "bcfd70af4d9bbd3947289b062b32aaaa5be49e19",
+      "subject": "docs: qualify N8 timing and record follow-up controls",
+      "changed_paths": [
+        "tests/experimental/sm90_int4_b48/README.md"
+      ]
+    }
+  ],
+  "sglang_commits": [
+    {
+      "sha": "ff33a40f84b9e88eb2300fc36b2fe9e2b8b5f054",
+      "subject": "Integrate SM90 INT4 Mega MoE for compressed-tensors W4AFP8",
+      "changed_paths": [
+        "python/sglang/srt/layers/moe/mega_moe.py",
+        "python/sglang/srt/layers/moe/mega_moe_sm90.py",
+        "python/sglang/srt/layers/quantization/compressed_tensors/schemes/compressed_tensors_w4a8_fp8_moe.py",
+        "python/sglang/srt/models/qwen2_moe.py"
+      ]
+    },
+    {
+      "sha": "3db539e1b1e6de02e51098b9e7fcfa0754f7d4d9",
+      "subject": "Load native W4AFP8 checkpoints with SM90 INT4 Mega MoE",
+      "changed_paths": [
+        "python/sglang/srt/layers/moe/mega_moe_sm90.py",
+        "python/sglang/srt/layers/quantization/w4afp8.py"
+      ]
+    }
+  ],
+  "file_hashes": {
+    "deep_gemm/include/deep_gemm/impls/sm90_fp8_fp4_mega_moe.cuh": {
+      "resolved_path": "/gxl-workspace/github/sgl-project/DeepGEMM/experiments/sm90_int4_b48_20261210/retained/deep_gemm/include/deep_gemm/impls/sm90_fp8_fp4_mega_moe.cuh",
+      "sha256": "0433326212c62c1686e4ef2d96fb36c74beaeaf9ab102f878d6dd62dbf5213e6"
+    },
+    "deep_gemm/include/deep_gemm/common/sm90_int4_decode.cuh": {
+      "resolved_path": "/gxl-workspace/github/sgl-project/DeepGEMM/experiments/sm90_int4_b48_20261210/retained/deep_gemm/include/deep_gemm/common/sm90_int4_decode.cuh",
+      "sha256": "e5bfeb1cd5e2e372f7b9a8882099e8d8db9075588117308e473a8b1d5cd2f26a"
+    },
+    "deep_gemm/include/deep_gemm/scheduler/sm90_fp8_fp4_mega_moe.cuh": {
+      "resolved_path": "/gxl-workspace/github/sgl-project/DeepGEMM/experiments/sm90_int4_b48_20261210/retained/deep_gemm/include/deep_gemm/scheduler/sm90_fp8_fp4_mega_moe.cuh",
+      "sha256": "c1ba62cb25483a3f92e2798b0c113f11af28fce25666aa04917127953285eb66"
+    },
+    "deep_gemm/mega/int4.py": {
+      "resolved_path": "/gxl-workspace/github/sgl-project/DeepGEMM/experiments/sm90_int4_b48_20261210/retained/deep_gemm/mega/int4.py",
+      "sha256": "fb1da2a0eadf1761459a276f21e42fde52c1ceb696766d0235a6e17255451ad7"
+    },
+    "build/editable/deep_gemm/_C.so": {
+      "resolved_path": "/gxl-workspace/github/sgl-project/DeepGEMM/experiments/sm90_int4_b48_20261210/retained/build/editable/deep_gemm/_C.so",
+      "sha256": "11e536fbc778b5773c6040b0663ab209b5fbb774792f1a40d0235db9fd10f578"
+    }
+  },
+  "source_tests": [
+    "README.md",
+    "bench_b48.py",
+    "reference_pipeline.py",
+    "test_barrier_generations.py",
+    "test_offset_extremes.py",
+    "test_route_switch.py",
+    "test_sm90_int4_mega_moe.py"
+  ],
+  "staged_alias": "/gxl-workspace/github/sgl-project/DeepGEMM/experiments/sm90_int4_b48_20261210/retained/build/editable",
+  "installed_direct_urls": {
+    "/opt/sglang-cu130/lib/python3.12/site-packages/sgl_deep_gemm-0.0.0.dist-info/direct_url.json": {
+      "dir_info": {
+        "editable": true
+      },
+      "url": "file:///gxl-workspace/github/sgl-project/DeepGEMM/build/editable"
+    }
+  },
+  "gpu": {
+    "args": [
+      "nvidia-smi",
+      "--query-gpu=name,driver_version,memory.total",
+      "--format=csv,noheader"
+    ],
+    "returncode": 0,
+    "stdout": "NVIDIA L20Y, 570.148.08, 81559 MiB\nNVIDIA L20Y, 570.148.08, 81559 MiB\nNVIDIA L20Y, 570.148.08, 81559 MiB\nNVIDIA L20Y, 570.148.08, 81559 MiB\nNVIDIA L20Y, 570.148.08, 81559 MiB\nNVIDIA L20Y, 570.148.08, 81559 MiB\nNVIDIA L20Y, 570.148.08, 81559 MiB\nNVIDIA L20Y, 570.148.08, 81559 MiB\n",
+    "stderr": ""
+  },
+  "gpu_processes": {
+    "args": [
+      "nvidia-smi",
+      "--query-compute-apps=pid,process_name,used_memory",
+      "--format=csv,noheader"
+    ],
+    "returncode": 0,
+    "stdout": "",
+    "stderr": ""
+  },
+  "keepalive_supervisor": {
+    "args": [
+      "ps",
+      "-p",
+      "60",
+      "-o",
+      "pid,etimes,args"
+    ],
+    "returncode": 0,
+    "stdout": "    PID ELAPSED COMMAND\n     60 1886983 python3 /mnt/tidal-alsh01/usr/guzhouhong1/pake_dir/github/gpu_keepalive.py\n",
+    "stderr": ""
+  },
+  "decode_script": {
+    "logical_path": "/gxl-workspace/sglang/aim_infer/sglang-script/github-sgl-dev/start_decode.sh",
+    "resolved_path": "/mnt/tidal-alsh01/dataset/pai/gaoxinlong/aim_infer/sglang-script/github-sgl-dev/start_decode.sh"
+  },
+  "profile_root": "/gxl-workspace/github/sgl-project/DeepGEMM/profile",
+  "historical_serving_reports": [],
+  "experiment_manifest_sha256": "72ec4827a3898a77f7f86cd707e4022737ca99ef598d003db43d026eea10bfa5",
+  "measurements_sha256": "9b181d63b73b398493f932b1a69936252678a627e2d8c5a19e59d526f74c4aa7",
+  "snapshot_scope": "Read-only pre-handoff snapshot; benchmark results are historical; no new GPU execution.",
+  "verified_serving_report": {
+    "path": "/gxl-workspace/sglang/aim_infer/sglang-script/github-sgl-dev/diagnostics/mega_moe_ep8_20261210-003741/REPORT.md",
+    "resolved_path": "/mnt/tidal-alsh01/dataset/pai/gaoxinlong/aim_infer/sglang-script/github-sgl-dev/diagnostics/mega_moe_ep8_20261210-003741/REPORT.md",
+    "sha256": "d942d2db8282903a8e0ac93b56388ac4d992953e7345e81bee8a1acc7e128ae3"
+  },
+  "historical_serving_reports_search_note": "Original empty list searched DeepGEMM experiments; verified actual report lives in SGLang aim_infer diagnostics."
+}

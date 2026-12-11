@@ -1,0 +1,9 @@
+{
+  "documentation_commit": "bcfd70af4d9bbd3947289b062b32aaaa5be49e19",
+  "kernel_commit": "4e4b9621d408a14e853e8da24d2f1dacda845fe3",
+  "changed_paths": [
+    "tests/experimental/sm90_int4_b48/README.md"
+  ],
+  "kernel_sha256": "0433326212c62c1686e4ef2d96fb36c74beaeaf9ab102f878d6dd62dbf5213e6",
+  "qualification": "Documentation only; no kernel promotion, push, package installation or service change."
+}
