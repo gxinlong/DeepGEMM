@@ -2087,7 +2087,7 @@ sm90_fp8_fp4_mega_moe_impl(void* y,
             // and the scale bytes are PRMT / mul.hi (microbench: N8 / N16 / N24 -11 / -7 / -4 % per k-block, ALU 136 -> 108 per lane)
             const uint32_t smem_b_stage0_addr = static_cast<uint32_t>(__cvta_generic_to_shared(smem_b[0]));
             const uint32_t smem_sfb_stage0_addr = static_cast<uint32_t>(__cvta_generic_to_shared(smem_sfb[0]));
-            const auto decode_mxfp4_stage_regs = [&](const uint32_t& stage, uint32_t (&frag)[2][4][4]) {
+            const auto decode_mxfp4_stage_regs = [&]<uint32_t kBucket>(const uint32_t& stage, uint32_t (&frag)[2][4][4]) {
                 if constexpr (kMXFP4Weights) {
                     DG_STATIC_ASSERT(BLOCK_K / kMXFP4GranK == 4, "register-A decode: 4 K32 groups per k-block");
                     const uint32_t lane_row = wg_n_offset + warp_idx_in_wg * 16 + lane_idx / 4;
@@ -2095,10 +2095,29 @@ sm90_fp8_fp4_mega_moe_impl(void* y,
                     const uint32_t scale_addr = smem_sfb_stage0_addr + stage * SMEM_SFB_SIZE_PER_STAGE + lane_row * 4u;
                     // weight rows lane_row + 64h + 8s
                     if constexpr (kINT4Weights) {
+                        if constexpr (kINT4SmallDecode and kBucket == 8) {
+                            if constexpr (kNumStages == 6) {
+                                const uint32_t matrix_addr = smem_b_stage0_addr + stage * SMEM_B_SIZE_PER_STAGE +
+                                    (wg_n_offset + warp_idx_in_wg * 16 + lane_idx % 8) * 16u +
+                                    (lane_idx / 8) * (BLOCK_N * 16u);
+                                sm90_int4_decode_rs_row_ldmatrix<0, 0, kINT4OffsetEncoding>(matrix_addr, frag[0]);
+                                sm90_int4_decode_rs_row_ldmatrix<8, 1, kINT4OffsetEncoding>(matrix_addr, frag[0]);
+                                sm90_int4_decode_rs_row_ldmatrix<64, 0, kINT4OffsetEncoding>(matrix_addr, frag[1]);
+                                sm90_int4_decode_rs_row_ldmatrix<72, 1, kINT4OffsetEncoding>(matrix_addr, frag[1]);
+                            } else {
+                                const uint32_t matrix_addr = smem_b_stage0_addr + stage * SMEM_B_SIZE_PER_STAGE +
+                                    (wg_n_offset + warp_idx_in_wg * 16 + lane_idx % 16 + (lane_idx / 16) * 64) * 16u;
+                                sm90_int4_decode_rs_rows_ldmatrix<BLOCK_N * 16, 0, kINT4OffsetEncoding>(matrix_addr, frag);
+                                sm90_int4_decode_rs_rows_ldmatrix<BLOCK_N * 16, 1, kINT4OffsetEncoding>(matrix_addr, frag);
+                                sm90_int4_decode_rs_rows_ldmatrix<BLOCK_N * 16, 2, kINT4OffsetEncoding>(matrix_addr, frag);
+                                sm90_int4_decode_rs_rows_ldmatrix<BLOCK_N * 16, 3, kINT4OffsetEncoding>(matrix_addr, frag);
+                            }
+                        } else {
                         sm90_int4_decode_rs_row<BLOCK_N * 16, 0, 0, kINT4OffsetEncoding>(word_addr, frag[0]);
                         sm90_int4_decode_rs_row<BLOCK_N * 16, 8, 1, kINT4OffsetEncoding>(word_addr, frag[0]);
                         sm90_int4_decode_rs_row<BLOCK_N * 16, 64, 0, kINT4OffsetEncoding>(word_addr, frag[1]);
                         sm90_int4_decode_rs_row<BLOCK_N * 16, 72, 1, kINT4OffsetEncoding>(word_addr, frag[1]);
+                        }
                     } else {
                         sm90_mxfp4_decode_rs_row<BLOCK_N * 16, 0, 0>(word_addr, scale_addr, frag[0]);
                         sm90_mxfp4_decode_rs_row<BLOCK_N * 16, 8, 1>(word_addr, scale_addr, frag[0]);
@@ -2424,7 +2443,7 @@ sm90_fp8_fp4_mega_moe_impl(void* y,
 
                                         full_barriers[next_stage]->wait(next_phase);
 
-                                        decode_mxfp4_stage_regs(next_stage, nxt);
+                                        decode_mxfp4_stage_regs.template operator()<N>(next_stage, nxt);
 
                                     }
                                 }
@@ -2450,7 +2469,7 @@ sm90_fp8_fp4_mega_moe_impl(void* y,
 
                                         full_barriers[next_stage]->wait(next_phase);
 
-                                        decode_mxfp4_stage_regs(next_stage, nxt);
+                                        decode_mxfp4_stage_regs.template operator()<N>(next_stage, nxt);
 
                                     }
                                 }
@@ -2488,7 +2507,7 @@ sm90_fp8_fp4_mega_moe_impl(void* y,
 
                                         full_barriers[kNext]->wait(kNext == 0 ? round_phase ^ 1u : round_phase);
 
-                                        decode_mxfp4_stage_regs(kNext, nxt);
+                                        decode_mxfp4_stage_regs.template operator()<N>(kNext, nxt);
 
                                     }
                                     ptx::warpgroup_wait<0>();
@@ -2507,7 +2526,7 @@ sm90_fp8_fp4_mega_moe_impl(void* y,
                                 };
                                 full_barriers[0]->wait(phase);
 
-                                decode_mxfp4_stage_regs(0, frag0);
+                                decode_mxfp4_stage_regs.template operator()<N>(0, frag0);
 
                                 uint32_t round_phase = phase;
                                 #pragma unroll 1
@@ -2525,7 +2544,7 @@ sm90_fp8_fp4_mega_moe_impl(void* y,
                             if (num_k_blocks != 0) {
                                 full_barriers[stage_idx]->wait(phase);
 
-                                decode_mxfp4_stage_regs(stage_idx, frag0);
+                                decode_mxfp4_stage_regs.template operator()<N>(stage_idx, frag0);
 
                             }
                             if constexpr (kRSDoubleBuffer) {
@@ -2541,7 +2560,7 @@ sm90_fp8_fp4_mega_moe_impl(void* y,
 
                                         full_barriers[stage_idx]->wait(phase);
 
-                                        decode_mxfp4_stage_regs(stage_idx, frag0);
+                                        decode_mxfp4_stage_regs.template operator()<N>(stage_idx, frag0);
 
                                     }
                                     if (per64)
