@@ -286,14 +286,18 @@ static void sm90_fp8_fp4_mega_moe(
         num_max_tokens_per_rank, num_tokens, num_topk,
         hidden, intermediate_hidden, num_padded_sf_pool_tokens, l2_act_sf_gran_k,
         num_ring_tokens, num_tokens_bound, l2_lag_encoded, mxfp4_weights, mxfp4_tiled, split_k_hint, mxfp4_preexpanded);
-    if (int4_small_decode and num_tokens_bound == 4) {
+    if (int4_small_decode) {
         DG_HOST_ASSERT(hidden == 4096 and intermediate_hidden == 1024 and num_topk == 10 and num_ranks == 8);
-        const int per_stage = config.block_m * config.block_k + config.block_n * config.block_k / 2 +
-            align(config.block_m * static_cast<int>(sizeof(float)), 128) + config.block_n * (config.block_k / 32) + 16;
-        const int fixed = config.smem_size - config.num_stages * per_stage;
-        const int small_stage = per_stage - (config.block_m - 8) * config.block_k;
-        config.num_stages = 6;
-        config.smem_size = fixed + config.num_stages * small_stage + 16;
+        const int entries_1x = layout::get_sm90_fp8_fp4_tile_table_entries_compact<int>(
+            config.num_max_pool_tokens, config.block_m, (2 * intermediate_hidden) / config.block_n,
+            hidden / config.block_n, runtime->get_num_sms());
+        const int tile_table_region = std::max(entries_1x * 8, num_experts * static_cast<int>(sizeof(uint32_t))) + 8;
+        config.num_stages = 8;
+        config.mxfp4_expanded_buffers = (num_tokens_bound == 4 ? 1 : 2);
+        const int stage_bytes = 16 * config.block_k + (config.block_n * config.block_k / 2) + 128 +
+                                config.block_n * (config.block_k / 32);
+        const int barriers_bytes = (2 + config.num_stages * 2 + (config.num_epilogue_threads / 32) * 2) * 8;
+        config.smem_size = 8192 + 8192 + config.num_stages * stage_bytes + 512 + barriers_bytes + tile_table_region;
         DG_HOST_ASSERT(config.smem_size <= SM90ArchSpec::smem_capacity);
     }
     DG_HOST_ASSERT(not int4_weights or (config.block_m == 64 and config.mxfp4_decode_mode >= 4 and
@@ -394,15 +398,20 @@ static void sm90_fp8_fp4_mega_moe(
     const int wg_split_n = split_n_warpgroups ? num_epilogue_warpgroups_h :
         (split_mn_warpgroups ? 2 : 1);
     DG_HOST_ASSERT(wg_split_m * wg_split_n == num_epilogue_warpgroups_h);
-    const auto combine_smem_bytes = get_sm90_fp8_fp4_pre_barrier_smem_size_for_combine(hidden, config);
-    if (not layout::is_sm90_fp8_fp4_moe_combine_vectorization_legal(
+    const auto combine_smem_bytes = int4_small_decode
+        ? static_cast<uint32_t>(8192 + 8192 + config.num_stages * (16 * config.block_k + config.block_n * config.block_k / 2))
+        : get_sm90_fp8_fp4_pre_barrier_smem_size_for_combine(hidden, config);
+    if (int4_small_decode) {
+        const uint32_t num_combine_warps = static_cast<uint32_t>(config.num_epilogue_threads / 32);
+        DG_HOST_ASSERT(combine_smem_bytes >= num_combine_warps * (num_topk + 1) * 512u);
+    } else if (not layout::is_sm90_fp8_fp4_moe_combine_vectorization_legal(
             static_cast<uint32_t>(hidden),
             static_cast<uint32_t>(config.num_epilogue_threads / 32),
             combine_smem_bytes,
             split_mn_warpgroups))
         DG_HOST_UNREACHABLE(
             "SM90 FP8/FP4 MegaMoE hidden size is incompatible with the selected combine vectorization");
-    if (mxfp4_weights and decode_split_n_path) {
+    if (mxfp4_weights and decode_split_n_path and not int4_small_decode) {
         const auto num_combine_warps = config.num_epilogue_threads / 32;
         const auto num_chunks = layout::get_sm90_fp8_fp4_moe_combine_num_chunks(
             hidden, num_combine_warps, combine_smem_bytes, split_mn_warpgroups);
