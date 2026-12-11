@@ -35,6 +35,7 @@ __global__ void sm90_mega_moe_pre_dispatch_kernel(
 
     if constexpr (kUsePDL) {
         cudaGridDependencySynchronize();
+        cudaTriggerProgrammaticLaunchCompletion();
     }
 
     if (bid < num_tokens) {
@@ -86,6 +87,14 @@ __global__ void sm90_mega_moe_pre_dispatch_kernel(
             buf_topk_idx[off] = static_cast<int64_t>(topk_idx[off]);
             buf_topk_weights[off] = topk_weights[off] * routed_scaling_factor;
         }
+        if (bid == 0u and gridDim.x == num_tokens) {
+            const uint32_t slot = num_tokens * top_k + tid;
+            const uint32_t total = padded_max * top_k;
+            if (slot < total) {
+                buf_topk_idx[slot] = static_cast<int64_t>(-1);
+                buf_topk_weights[slot] = 0.0f;
+            }
+        }
     } else {
         const uint32_t copy_bid = bid - num_tokens;
         const uint32_t pad_base = num_tokens * top_k;
@@ -97,9 +106,7 @@ __global__ void sm90_mega_moe_pre_dispatch_kernel(
         }
     }
 
-    if constexpr (kUsePDL) {
-        cudaTriggerProgrammaticLaunchCompletion();
-    }
+    // Outgoing PDL trigger already fired after incoming dependency wait at kernel entry.
 }
 
 }  // namespace deep_gemm

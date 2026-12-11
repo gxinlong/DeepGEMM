@@ -105,12 +105,13 @@ static void sm90_mega_moe_pre_dispatch(
     DG_HOST_ASSERT(num_threads >= top_k);
 
     const auto pad_slots = (padded_max - num_tokens) * top_k;
-    const auto num_pad_blocks = pad_slots == 0 ? 0
+    const bool fold_pad_into_bid0 = num_tokens > 0 and pad_slots > 0 and pad_slots <= num_threads;
+    const auto num_pad_blocks = (pad_slots == 0 or fold_pad_into_bid0) ? 0
         : (pad_slots + num_threads - 1) / num_threads;
     const auto num_total_blocks = num_tokens + num_pad_blocks;
     if (num_total_blocks == 0) return;
 
-    const bool use_pdl = *jit->default_launch_options.enable_pdl;
+    const bool use_pdl = jit->default_launch_options.enable_pdl.value_or(false) or num_tokens <= 256;
     SM90MegaMoEPreDispatchRuntime::Args args = {
         .group_size = group_size,
         .use_pdl = use_pdl,

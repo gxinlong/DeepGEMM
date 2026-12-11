@@ -12,17 +12,17 @@ def _interleave(x):
     return x.view(e, 2, n // 16, 8, k).permute(0, 2, 1, 3, 4).contiguous().view(e, n, k)
 
 
-def _reorder_int4_nibbles(weight, offset_encoding):
-    """Encode matching signed-MAD or unsigned-offset tiles; preserve nibble order."""
+def _reorder_int4_nibbles(weight):
+    """Encode signed-MAD tiles; preserve nibble order."""
     src = weight.contiguous().view(torch.uint8).reshape(*weight.shape[:-1], -1, 4)
     nib = torch.stack((src & 15, src >> 4), dim=-1).flatten(-2)
-    # Offset mode toggles the sign bit; MAD mode complements negative magnitudes.
-    nib = (nib ^ 8) if offset_encoding else (nib ^ ((nib >> 3) * 7))
+    # Complement negative magnitudes so sign * 121 + low maps exact q/512 in E4M3.
+    nib = nib ^ ((nib >> 3) * 7)
     dst = nib[..., :4] | (nib[..., 4:] << 4)
     return dst.reshape(weight.shape).view(torch.int8)
 
 
-def _prepare(weights: Weights, interleave: bool, packing: str, offset_encoding=False) -> Weights:
+def _prepare(weights: Weights, interleave: bool, packing: str) -> Weights:
     w, sf = weights
     if w.ndim != 3 or sf.ndim != 3 or w.device != sf.device:
         raise ValueError(
@@ -66,7 +66,7 @@ def _prepare(weights: Weights, interleave: bool, packing: str, offset_encoding=F
     moved = torch.empty_like(w)
     for expert in range(e):
         units = w[expert].reshape(n, k // 32, 16)[..., perm].reshape(n, half_k)
-        moved[expert].copy_(_reorder_int4_nibbles(units, offset_encoding))
+        moved[expert].copy_(_reorder_int4_nibbles(units))
     tiled = (
         moved.view(e, n // 256, 256, k // 128, 4, 16)
         .permute(0, 1, 3, 4, 2, 5)
@@ -87,24 +87,15 @@ def transform_weights_for_fp8_int4_mega_moe_sm90(
     Input L1 rows are [gate | up]. Input scales are [E,N,K/128]. Compressed
     tensors stores eight offset-coded nibbles per int32; ``packing='signed'``
     accepts consecutive two's-complement nibbles in int8/uint8 bytes.
-    Returned opaque pairs hold encoded tiles and FP32 scales [E,K/128,N]
-    multiplied by 512. H4096/I1024 with 64 local experts uses q+8 operands
-    and a Tensor Core offset correction; other shapes retain signed MAD.
-    Prepared tiles must be regenerated when upgrading the matching decoder;
-    old MAD/PRMT tiles for this Qwen geometry are incompatible.
+    Returned opaque pairs hold signed-MAD encoded tiles and FP32 scales
+    [E,K/128,N] multiplied by 512. All shapes use exact signed-MAD E4M3
+    decoding without Tensor Core offset-bias cancellation.
     Preparation reads scale values and must happen before CUDA Graph capture.
     """
     if group_size != 128:
         raise ValueError("SM90 INT4 Mega MoE currently requires group_size=128")
-    # Must match kINT4OffsetEncoding in the kernel. Other geometries keep MAD.
-    offset_encoding = (
-        all(t.ndim == 3 for pair in (l1_weights, l2_weights) for t in pair)
-        and l1_weights[0].size(0) == l2_weights[0].size(0) == 64
-        and tuple(l1_weights[1].shape) == (64, 2048, 32)
-        and tuple(l2_weights[1].shape) == (64, 4096, 8)
-    )
-    l1 = _prepare(l1_weights, True, packing, offset_encoding)
-    l2 = _prepare(l2_weights, False, packing, offset_encoding)
+    l1 = _prepare(l1_weights, True, packing)
+    l2 = _prepare(l2_weights, False, packing)
     _validate(l1, l2)
     return l1, l2
 
