@@ -46,7 +46,8 @@ template <uint32_t BLOCK_M, uint32_t BLOCK_N, uint32_t BLOCK_K,
           // split-K: K half 1 runs k-blocks [0, k1), half 0 [k1, K), k1 = 2 x floor(K x kSplitKHalf1Sixteenths / 32): half 1 hands
           // its partial over, so a shorter half 1 hides the hand-off latency behind the longer half 0 (8 = even split)
           uint32_t kSplitKHalf1Sixteenths = 8,
-          bool kCacheRecvCounts = false>
+          bool kCacheRecvCounts = false,
+          bool kDynamicL1 = false>
 struct SM90FP8FP4MegaMoEScheduler {
     DG_STATIC_ASSERT(L1_SHAPE_N % BLOCK_N == 0, "Invalid shape");
     DG_STATIC_ASSERT(L2_SHAPE_N % BLOCK_N == 0, "Invalid shape");
@@ -576,16 +577,68 @@ struct SM90FP8FP4MegaMoEScheduler {
                 return;
         }
         uint32_t num_published = 0;
-        while (true) {
-            CUTE_TIE_DECL(get_next_block<true>(), block_phase, current_local_expert_idx, m_block_idx, n_block_idx);
-            if (block_phase == BlockPhase::None)
-                break;
-            if (ptx::get_lane_idx() == 0)
-                publish_tile_entry(table + num_published, block_phase == BlockPhase::Linear2 ? 2u : 1u);
-            ++ num_published;
-            func(block_phase, current_local_expert_idx,
-                 block_phase == BlockPhase::Linear2 ? kNumL2BlockKs : kNumL1BlockKs,
-                 m_block_idx, n_block_idx);
+        if constexpr (kDynamicL1) {
+            DG_STATIC_ASSERT(kHeadLL and kClusterSize == 1 and not kMulticastOnB and
+                kL2LagUnits == 0 and kNumExpertsPerWave == kNumExpertsPerRank and
+                not kSplitK and not kTailByRows,
+                "dynamic L1 requires the bounded one-wave INT4 schedule");
+            // The legacy sum bank is unused by HeadLL. Existing previous-bank
+            // cleanup resets this local ticket before its next generation.
+            auto* l1_counter = reinterpret_cast<uint32_t*>(
+                workspace.get_t2_recv_count_bank_ptr(workspace.t2_bank) + kNumExpertsPerRank * kNumRanks);
+            uint32_t chunk_start = 0;
+            bool first_ticket = false;
+            while (true) {
+                // Never consume work that this CTA cannot publish with an end
+                // marker. The aggregate table capacity covers both GEMMs.
+                if (num_published + 2 > capacity) {
+                    if (ptx::get_lane_idx() == 0)
+                        publish_tile_entry(table + num_published, 0u);
+                    return;
+                }
+                uint32_t ticket = 0;
+                if (ptx::get_lane_idx() == 0) {
+                    if (first_ticket)
+                        ticket = blockIdx.x;
+                    else
+                        ticket = atomicAdd(l1_counter, 1u) + 0u;
+                }
+                first_ticket = false;
+                ticket = __shfl_sync(0xffffffffu,ticket,0);
+                while (current_local_expert_idx < kNumExpertsPerRank) {
+                    const uint32_t chunk = get_current_num_m_blocks() * kNumL1BlockNs;
+                    if (ticket < chunk_start + chunk)
+                        break;
+                    chunk_start += chunk;
+                    advance_expert_idx();
+                }
+                if (current_local_expert_idx >= kNumExpertsPerRank)
+                    break;
+                const uint32_t q = ticket - chunk_start;
+                m_block_idx = q / kNumL1BlockNs;
+                n_block_idx = q % kNumL1BlockNs;
+                current_pair_valid = false;
+                if (ptx::get_lane_idx() == 0)
+                    publish_tile_entry(table + num_published, 1u);
+                ++num_published;
+                func(BlockPhase::Linear1,current_local_expert_idx,kNumL1BlockKs,m_block_idx,n_block_idx);
+            }
+            // Every L1 ticket has now been assigned. The unchanged L2 readiness
+            // waits cover still-running L1 tiles; L1 never waits on L2.
+            set_expert_idx(0);
+            tail_reached = true;
+        } else {
+            while (true) {
+                CUTE_TIE_DECL(get_next_block<true>(), block_phase, current_local_expert_idx, m_block_idx, n_block_idx);
+                if (block_phase == BlockPhase::None)
+                    break;
+                if (ptx::get_lane_idx() == 0)
+                    publish_tile_entry(table + num_published, block_phase == BlockPhase::Linear2 ? 2u : 1u);
+                ++ num_published;
+                func(block_phase, current_local_expert_idx,
+                     block_phase == BlockPhase::Linear2 ? kNumL2BlockKs : kNumL1BlockKs,
+                     m_block_idx, n_block_idx);
+            }
         }
         if (not tail_reached) {
             if (ptx::get_lane_idx() == 0)

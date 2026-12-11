@@ -748,7 +748,7 @@ sm90_fp8_fp4_mega_moe_impl(void* y,
         layout::SM90FP8FP4Workspace, kL2LagUnits,
         kNumMaxPoolTokens / BLOCK_M, kNumRanks * kNumMaxTokensPerRank, kClusterSize,
         kSplitKMaxPoolBlocks, kSplitKMaxTokens, kSplitKHalf1Sixteenths,
-        kINT4SmallDecode>(workspace, int4_recv_counts);
+        kINT4SmallDecode, kINT4AdaptiveA>(workspace, int4_recv_counts);
 
     // Pipeline state shared by TMA loaders and math warpgroups
     uint32_t stage_idx = 0, phase = 0;
