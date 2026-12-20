@@ -8,6 +8,7 @@
 #include "../heuristics/sm90.hpp"
 
 #include "runtime_utils.hpp"
+#include "sm90_fp8_gemm_1d2d_small_m.hpp"
 
 namespace deep_gemm {
 
@@ -93,6 +94,9 @@ static void sm90_fp8_gemm_1d2d(const torch::Tensor& a, const torch::Tensor& sfa,
     DG_HOST_ASSERT(sf_granularity == 128 or sf_granularity == 32);
     DG_HOST_ASSERT(sf_granularity != 32 or (n % 8 == 0 and k % 32 == 0));
     DG_HOST_ASSERT(major_a == cute::UMMA::Major::K and major_b == cute::UMMA::Major::K);
+
+    if (try_sm90_fp8_gemm_1d2d_small_m(a, sfa, b, sfb, d, m, n, k, sf_granularity))
+        return;
 
     const auto desc = GemmDesc {
         .gemm_type = GemmType::Normal,
