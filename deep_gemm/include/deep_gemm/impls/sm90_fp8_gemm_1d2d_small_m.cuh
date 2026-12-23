@@ -25,6 +25,11 @@ __device__ __forceinline__ void copy16_ca(void *dst, const void *src) {
     asm volatile("cp.async.ca.shared.global [%0], [%1], 16;" ::"r"(address), "l"(src) : "memory");
 }
 
+__device__ __forceinline__ void copy4_ca(void *dst, const void *src) {
+    const uint32_t address = static_cast<uint32_t>(__cvta_generic_to_shared(dst));
+    asm volatile("cp.async.ca.shared.global [%0], [%1], 4;" ::"r"(address), "l"(src) : "memory");
+}
+
 __device__ __forceinline__ void commit_group() {
     asm volatile("cp.async.commit_group;" ::: "memory");
 }
@@ -87,24 +92,29 @@ __device__ __forceinline__ void wg_sync128(int group) {
 
 } // namespace sm90_small_m_detail
 
-// Transposed single-warp-per-K-slice multi-stage FP8 WarpMMA kernel for M = 8:
-// - Weight tiles (BN = 16 * MT) map to MMA M=16 and 8 activation rows fill MMA N=8 (100% Tensor Core utilization).
+// Transposed single-warp-per-K-slice multi-stage FP8 WarpMMA kernel for 1 <= M <= 16:
+// - Weight tiles (BN = 16 * MT) map to MMA M=16 and M activation rows map to M_TILES in {1, 2} MMA N=8 tiles.
+// - Reuses loaded weight fragments in registers across M_TILES when 9 <= M <= 16.
 // - Each warp independently pipelines STAGES-1 cp.async groups with zero mainloop barriers.
-// - Per-warp stage stride is (BN + 9) * 128B == 128B mod 1024B, eliminating SM90 shared-memory sub-partition collisions.
-// - Single CTA-wide __syncthreads() in the epilogue reduces KW FP32 partials and writes 64-bit BF16x4 vectors.
-template <int N, int K, int MT, int KW, int STAGES, bool L2_128B>
+// - Per-warp stage stride is (BN + 8 * M_TILES + 1) * 128B == 128B mod 1024B, eliminating SM90 SMEM sub-partition collisions.
+// - Single CTA-wide __syncthreads() in the epilogue reduces KW FP32 partials and writes 64-bit BF16x4 vectors for rows 0..M-1.
+template <int M, int N, int K, int MT, int KW, int STAGES, bool L2_128B>
 __global__ __launch_bounds__(32 * KW)
 void sm90_fp8_gemm_1d2d_small_m_impl(const uint8_t *__restrict__ a,
                                      const float *__restrict__ sa,
                                      const uint8_t *__restrict__ b,
                                      const float *__restrict__ sb,
                                      __nv_bfloat16 *__restrict__ out) {
+    static_assert(M >= 1 && M <= 16);
     static_assert(MT == 1 || MT == 2);
     static_assert(KW == 2 || KW == 4 || KW == 8 || KW == 16);
     static_assert(STAGES >= 2 && STAGES <= 6);
     static_assert(N % (16 * MT) == 0 && K % 128 == 0 && (K / 128) % KW == 0);
     using namespace sm90_small_m_detail;
 
+    constexpr int M_TILES = (M <= 8) ? 1 : 2;
+    constexpr int M_PAD = 8 * M_TILES;
+    constexpr int SFA_STRIDE = ((M + 3) / 4) * 4;
     constexpr int BN = 16 * MT;
     constexpr int BN_PAD = BN + 4;
     constexpr int KB_TOTAL = K / 128;
@@ -114,15 +124,15 @@ void sm90_fp8_gemm_1d2d_small_m_impl(const uint8_t *__restrict__ a,
     constexpr int TOTAL_THREADS = 32 * KW;
 
     constexpr int B_BYTES = BN * 128;
-    constexpr int A_BYTES = 8 * 128;
-    constexpr int SA_BYTES = 128; // Pads TILE_BYTES to (BN + 9) * 128 (coprime to 1024B SMEM sub-partitions)
+    constexpr int A_BYTES = M_PAD * 128;
+    constexpr int SA_BYTES = 128; // Pads TILE_BYTES to (BN + M_PAD + 1) * 128 == 128B mod 1024B
     constexpr int TILE_BYTES = B_BYTES + A_BYTES + SA_BYTES;
 
     const int lane = threadIdx.x & 31;
     const int wk = threadIdx.x >> 5;
     const int block_n0 = blockIdx.x * BN;
     const int col_local = lane >> 2;
-    const int m = (lane & 3) << 1;
+    const int m_local = (lane & 3) << 1;
 
     const int b_ldm_base = (lane & 15) * 128 + (((lane >> 4) ^ (lane & 7)) << 4);
     const int a_ldm_base = (lane & 7) * 128 + ((((lane >> 3) & 1) ^ (lane & 7)) << 4);
@@ -133,6 +143,19 @@ void sm90_fp8_gemm_1d2d_small_m_impl(const uint8_t *__restrict__ a,
     auto stage_ptr = [&](int slot) -> uint8_t * {
         return smem + (slot * KW + wk) * TILE_BYTES;
     };
+
+    // Zero only the unused tail rows [M .. M_PAD-1] of A and sfa in SMEM once at kernel start.
+    if constexpr (M < M_PAD) {
+#pragma unroll
+        for (int s = 0; s < STAGES; ++s) {
+            uint8_t *z_a = stage_ptr(s) + B_BYTES + M * 128;
+#pragma unroll
+            for (int i = lane; i < ((M_PAD - M) * 128 + SA_BYTES) / 16; i += 32) {
+                *reinterpret_cast<uint4 *>(z_a + i * 16) = make_uint4(0, 0, 0, 0);
+            }
+        }
+        __syncwarp();
+    }
 
     const int sb_row = (block_n0 >> 7) * KB_TOTAL;
 
@@ -149,14 +172,22 @@ void sm90_fp8_gemm_1d2d_small_m_impl(const uint8_t *__restrict__ a,
                               b + static_cast<size_t>(block_n0 + r) * K + kb * 128 + (c16 << 4));
         }
 #pragma unroll
-        for (int i = lane; i < 64; i += 32) {
+        for (int i = lane; i < M_PAD * 8; i += 32) {
             const int r = i >> 3;
             const int c16 = i & 7;
-            copy16_ca(dst_a + r * 128 + ((c16 ^ r) << 4),
-                      a + r * K + kb * 128 + (c16 << 4));
+            if (r < M) {
+                copy16_ca(dst_a + r * 128 + ((c16 ^ (r & 7)) << 4),
+                          a + static_cast<size_t>(r) * K + kb * 128 + (c16 << 4));
+            }
         }
-        if (lane < 2) {
-            copy16_ca(dst_sa + lane * 16, sa + kb * 8 + lane * 4);
+        if constexpr ((M & 3) == 0) {
+            if (lane < (M >> 2)) {
+                copy16_ca(dst_sa + lane * 16, sa + kb * SFA_STRIDE + lane * 4);
+            }
+        } else {
+            if (lane < M) {
+                copy4_ca(dst_sa + lane * 4, sa + kb * SFA_STRIDE + lane);
+            }
         }
         if (load_sb) {
 #pragma unroll
@@ -167,12 +198,15 @@ void sm90_fp8_gemm_1d2d_small_m_impl(const uint8_t *__restrict__ a,
         commit_group();
     };
 
-    float total[MT][4];
+    float total[MT][M_TILES][4];
 #pragma unroll
     for (int mt = 0; mt < MT; ++mt) {
 #pragma unroll
-        for (int i = 0; i < 4; ++i)
-            total[mt][i] = 0.f;
+        for (int mb = 0; mb < M_TILES; ++mb) {
+#pragma unroll
+            for (int i = 0; i < 4; ++i)
+                total[mt][mb][i] = 0.f;
+        }
     }
 
     auto compute_stage = [&](int it, int slot) {
@@ -181,37 +215,49 @@ void sm90_fp8_gemm_1d2d_small_m_impl(const uint8_t *__restrict__ a,
         const uint8_t *src_a = src_b + B_BYTES;
         const uint8_t *src_sa = src_a + A_BYTES;
 
-        float part[MT][4];
+        float part[MT][M_TILES][4];
 #pragma unroll
         for (int mt = 0; mt < MT; ++mt) {
 #pragma unroll
-            for (int i = 0; i < 4; ++i)
-                part[mt][i] = 0.f;
+            for (int mb = 0; mb < M_TILES; ++mb) {
+#pragma unroll
+                for (int i = 0; i < 4; ++i)
+                    part[mt][mb][i] = 0.f;
+            }
         }
 
 #pragma unroll
         for (int kk = 0; kk < 4; ++kk) {
-            uint32_t br[2];
-            ldmatrix_x2(br[0], br[1], src_a + (a_ldm_base ^ (kk * 32)));
+            uint32_t br[M_TILES][2];
+#pragma unroll
+            for (int mb = 0; mb < M_TILES; ++mb) {
+                ldmatrix_x2(br[mb][0], br[mb][1], src_a + mb * 1024 + (a_ldm_base ^ (kk * 32)));
+            }
 #pragma unroll
             for (int mt = 0; mt < MT; ++mt) {
                 uint32_t ar[4];
                 ldmatrix_x4(ar[0], ar[1], ar[2], ar[3], src_b + mt * (16 * 128) + (b_ldm_base ^ (kk * 32)));
-                mma_m16n8k32_e4m3(part[mt], ar, br);
+#pragma unroll
+                for (int mb = 0; mb < M_TILES; ++mb) {
+                    mma_m16n8k32_e4m3(part[mt][mb], ar, br[mb]);
+                }
             }
         }
 
         const int kb = wk + it * KW;
         const float bs = s_sb[wk][kb];
-        const float2 sa2 = *reinterpret_cast<const float2 *>(src_sa + m * sizeof(float));
-        const float s0 = sa2.x * bs;
-        const float s1 = sa2.y * bs;
 #pragma unroll
-        for (int mt = 0; mt < MT; ++mt) {
-            total[mt][0] = fmaf(part[mt][0], s0, total[mt][0]);
-            total[mt][1] = fmaf(part[mt][1], s1, total[mt][1]);
-            total[mt][2] = fmaf(part[mt][2], s0, total[mt][2]);
-            total[mt][3] = fmaf(part[mt][3], s1, total[mt][3]);
+        for (int mb = 0; mb < M_TILES; ++mb) {
+            const float2 sa2 = *reinterpret_cast<const float2 *>(src_sa + (mb * 8 + m_local) * sizeof(float));
+            const float s0 = sa2.x * bs;
+            const float s1 = sa2.y * bs;
+#pragma unroll
+            for (int mt = 0; mt < MT; ++mt) {
+                total[mt][mb][0] = fmaf(part[mt][mb][0], s0, total[mt][mb][0]);
+                total[mt][mb][1] = fmaf(part[mt][mb][1], s1, total[mt][mb][1]);
+                total[mt][mb][2] = fmaf(part[mt][mb][2], s0, total[mt][mb][2]);
+                total[mt][mb][3] = fmaf(part[mt][mb][3], s1, total[mt][mb][3]);
+            }
         }
         __syncwarp();
     };
@@ -245,17 +291,21 @@ void sm90_fp8_gemm_1d2d_small_m_impl(const uint8_t *__restrict__ a,
     __syncwarp();
     auto my_partial = reinterpret_cast<float (*)[BN_PAD]>(smem + wk * TILE_BYTES);
 #pragma unroll
-    for (int mt = 0; mt < MT; ++mt) {
-        const int c0 = mt * 16 + col_local;
-        my_partial[m][c0] = total[mt][0];
-        my_partial[m + 1][c0] = total[mt][1];
-        my_partial[m][c0 + 8] = total[mt][2];
-        my_partial[m + 1][c0 + 8] = total[mt][3];
+    for (int mb = 0; mb < M_TILES; ++mb) {
+        const int r0 = mb * 8 + m_local;
+#pragma unroll
+        for (int mt = 0; mt < MT; ++mt) {
+            const int c0 = mt * 16 + col_local;
+            my_partial[r0][c0] = total[mt][mb][0];
+            my_partial[r0 + 1][c0] = total[mt][mb][1];
+            my_partial[r0][c0 + 8] = total[mt][mb][2];
+            my_partial[r0 + 1][c0 + 8] = total[mt][mb][3];
+        }
     }
     __syncthreads();
 
     constexpr int QUADS_PER_ROW = BN / 4;
-    constexpr int TOTAL_QUADS = 8 * QUADS_PER_ROW;
+    constexpr int TOTAL_QUADS = M * QUADS_PER_ROW;
     if constexpr (TOTAL_QUADS <= TOTAL_THREADS) {
         if (threadIdx.x < TOTAL_QUADS) {
             const int idx = threadIdx.x;
@@ -278,7 +328,7 @@ void sm90_fp8_gemm_1d2d_small_m_impl(const uint8_t *__restrict__ a,
             } packed;
             packed.bf2[0] = __floats2bfloat162_rn(acc.x, acc.y);
             packed.bf2[1] = __floats2bfloat162_rn(acc.z, acc.w);
-            *reinterpret_cast<uint2 *>(&out[r_out * N + block_n0 + c_out]) = packed.u64;
+            *reinterpret_cast<uint2 *>(&out[static_cast<size_t>(r_out) * N + block_n0 + c_out]) = packed.u64;
         }
     } else {
 #pragma unroll
@@ -302,35 +352,42 @@ void sm90_fp8_gemm_1d2d_small_m_impl(const uint8_t *__restrict__ a,
             } packed;
             packed.bf2[0] = __floats2bfloat162_rn(acc.x, acc.y);
             packed.bf2[1] = __floats2bfloat162_rn(acc.z, acc.w);
-            *reinterpret_cast<uint2 *>(&out[r_out * N + block_n0 + c_out]) = packed.u64;
+            *reinterpret_cast<uint2 *>(&out[static_cast<size_t>(r_out) * N + block_n0 + c_out]) = packed.u64;
         }
     }
 }
 
-// Double-buffered transposed Hopper WGMMA (m64n8k32) kernel for large-N workloads (GDN input projection):
-// - Matches Hopper GMMA dot-product accumulation precision (NRMSE ~2.2e-5 vs original WGMMA path, 2.4e-7 on wide_scales).
-// - Uses L1-bypassing 16B cp.async.cg for both B and A so unified L1 cache remains dedicated to sfa/sfb scale factors.
-// - Early-exits non-reducing warpgroups after __syncthreads() to free warp slots across 320-CTA multi-CTA-per-SM execution.
-template <int N, int K, int KW>
-__global__ __launch_bounds__(128 * KW)
-void sm90_fp8_gemm_1d2d_small_m_wgmma_impl(const uint8_t *__restrict__ a,
+// Double-buffered transposed Hopper WGMMA (m64n8k32 for M<=8, m64n16k32 for 9<=M<=16) kernel for wide-N projections:
+// - Matches Hopper GMMA dot-product accumulation precision (NRMSE ~2e-5 vs generic WGMMA path across M=1..16).
+// - Uses L1-bypassing 16B cp.async.cg for B and A so unified L1 cache remains dedicated to sfa/sfb scale factors.
+// - Maintains 5 CTAs/SM occupancy across all M=1..16 (<= 48 registers, <= 41,984 B SMEM/CTA) by reusing per-warpgroup
+//   dynamic staging SMEM for partial reduction when M > 8.
+template <int M, int N, int K, int KW, bool L2_128B>
+__device__ __forceinline__
+void sm90_fp8_gemm_1d2d_small_m_wgmma_body(const uint8_t *__restrict__ a,
                                            const float *__restrict__ sa,
                                            const uint8_t *__restrict__ b,
                                            const float *__restrict__ sb,
                                            __nv_bfloat16 *__restrict__ out) {
+    static_assert(M >= 1 && M <= 16);
     static_assert(KW == 2 || KW == 4);
     static_assert(N % 64 == 0 && K % 128 == 0 && (K / 128) % KW == 0);
     using namespace sm90_small_m_detail;
-    using MMA = deep_gemm::mma::sm90::FP8MMASelector<8>::type;
+
+    constexpr int M_TILES = (M <= 8) ? 1 : 2;
+    constexpr int M_PAD = 8 * M_TILES;
+    constexpr int NUM_ACC = 4 * M_TILES;
+    constexpr int SFA_STRIDE = ((M + 3) / 4) * 4;
+    using MMA = deep_gemm::mma::sm90::FP8MMASelector<M_PAD>::type;
 
     constexpr int BN = 64;
-    constexpr int TILE_BYTES = 72 * 128; // 9216B = 9 * 1024B (1024B-aligned for SM90 WGMMA descriptors)
+    constexpr int TILE_BYTES = (64 + M_PAD) * 128; // 72*128 or 80*128 (1024B-aligned for SM90 WGMMA descriptors)
 
     const int tid = threadIdx.x & 127;
     const int wg = threadIdx.x >> 7;
     const int lane = tid & 31;
     const int rn = ((tid >> 5) << 4) + (lane >> 2);
-    const int m = (lane & 3) << 1;
+    const int m_local = (lane & 3) << 1;
     const int block_n0 = blockIdx.x * BN;
     const int sb_row = (block_n0 >> 7) * (K / 128);
 
@@ -340,22 +397,46 @@ void sm90_fp8_gemm_1d2d_small_m_wgmma_impl(const uint8_t *__restrict__ a,
     };
     auto swizzle = [](int r, int c) { return r * 128 + (c ^ ((r & 7) << 4)); };
 
+    if constexpr (M < M_PAD) {
+#pragma unroll
+        for (int b_idx = 0; b_idx < 2; ++b_idx) {
+            uint8_t *z_a = tile(b_idx) + 64 * 128;
+#pragma unroll
+            for (int i = tid; i < M_PAD * 8; i += 128) {
+                if ((i >> 3) >= M) {
+                    *reinterpret_cast<uint4 *>(z_a + swizzle(i >> 3, (i & 7) << 4)) = make_uint4(0, 0, 0, 0);
+                }
+            }
+        }
+        wg_sync128<KW>(wg);
+    }
+
     auto prefetch = [&](int kb, int bank) {
         uint8_t *dst = tile(bank);
 #pragma unroll
         for (int i = tid; i < BN * 8; i += 128) {
-            copy16_b<false>(dst + swizzle(i >> 3, (i & 7) << 4),
-                            b + static_cast<size_t>(block_n0 + (i >> 3)) * K + kb * 128 + ((i & 7) << 4));
+            copy16_b<L2_128B>(dst + swizzle(i >> 3, (i & 7) << 4),
+                              b + static_cast<size_t>(block_n0 + (i >> 3)) * K + kb * 128 + ((i & 7) << 4));
         }
-        if (tid < 64) {
-            copy16_b<false>(dst + 64 * 128 + swizzle(tid >> 3, (tid & 7) << 4),
-                            a + (tid >> 3) * K + kb * 128 + ((tid & 7) << 4));
+        if constexpr (M_TILES == 1) {
+            if (tid < M * 8) {
+                copy16_b<false>(dst + 64 * 128 + swizzle(tid >> 3, (tid & 7) << 4),
+                                a + static_cast<size_t>(tid >> 3) * K + kb * 128 + ((tid & 7) << 4));
+            }
+        } else {
+            if (tid < M * 8) {
+                copy16_b<false>(dst + 64 * 128 + swizzle(tid >> 3, (tid & 7) << 4),
+                                a + static_cast<size_t>(tid >> 3) * K + kb * 128 + ((tid & 7) << 4));
+            }
         }
         commit_group();
     };
 
     prefetch(wg, 0);
-    float total[4] = {0.f, 0.f, 0.f, 0.f};
+    float total[NUM_ACC];
+#pragma unroll
+    for (int i = 0; i < NUM_ACC; ++i)
+        total[i] = 0.f;
     int bank = 0;
 #pragma unroll 1
     for (int kb = wg; kb < K / 128; kb += KW) {
@@ -370,9 +451,9 @@ void sm90_fp8_gemm_1d2d_small_m_wgmma_impl(const uint8_t *__restrict__ a,
         uint8_t *cur = tile(bank);
         auto ad = deep_gemm::mma::sm90::make_smem_desc(cur, 1);
         auto bd = deep_gemm::mma::sm90::make_smem_desc(cur + 64 * 128, 1);
-        float part[4];
+        float part[NUM_ACC];
 #pragma unroll
-        for (int i = 0; i < 4; ++i)
+        for (int i = 0; i < NUM_ACC; ++i)
             deep_gemm::ptx::warpgroup_fence_operand(part[i]);
         deep_gemm::ptx::warpgroup_arrive();
 #pragma unroll
@@ -385,37 +466,115 @@ void sm90_fp8_gemm_1d2d_small_m_wgmma_impl(const uint8_t *__restrict__ a,
         deep_gemm::ptx::warpgroup_commit_batch();
         deep_gemm::ptx::warpgroup_wait<0>();
 #pragma unroll
-        for (int i = 0; i < 4; ++i)
+        for (int i = 0; i < NUM_ACC; ++i)
             deep_gemm::ptx::warpgroup_fence_operand(part[i]);
 
         const float bs = sb[sb_row + kb];
-        const float s0 = sa[kb * 8 + m] * bs;
-        const float s1 = sa[kb * 8 + m + 1] * bs;
-        total[0] = fmaf(part[0], s0, total[0]);
-        total[1] = fmaf(part[1], s1, total[1]);
-        total[2] = fmaf(part[2], s0, total[2]);
-        total[3] = fmaf(part[3], s1, total[3]);
+#pragma unroll
+        for (int mb = 0; mb < M_TILES; ++mb) {
+            const int r0 = mb * 8 + m_local;
+            float s0 = 0.f, s1 = 0.f;
+            if constexpr (M == M_PAD) {
+                const float2 sa2 = *reinterpret_cast<const float2 *>(sa + kb * SFA_STRIDE + r0);
+                s0 = sa2.x * bs;
+                s1 = sa2.y * bs;
+            } else if constexpr ((M & 1) == 0) {
+                if (r0 < M) {
+                    const float2 sa2 = *reinterpret_cast<const float2 *>(sa + kb * SFA_STRIDE + r0);
+                    s0 = sa2.x * bs;
+                    s1 = sa2.y * bs;
+                }
+            } else {
+                if (r0 + 1 < M) {
+                    const float2 sa2 = *reinterpret_cast<const float2 *>(sa + kb * SFA_STRIDE + r0);
+                    s0 = sa2.x * bs;
+                    s1 = sa2.y * bs;
+                } else if (r0 < M) {
+                    s0 = sa[kb * SFA_STRIDE + r0] * bs;
+                }
+            }
+            total[mb * 4 + 0] = fmaf(part[mb * 4 + 0], s0, total[mb * 4 + 0]);
+            total[mb * 4 + 1] = fmaf(part[mb * 4 + 1], s1, total[mb * 4 + 1]);
+            total[mb * 4 + 2] = fmaf(part[mb * 4 + 2], s0, total[mb * 4 + 2]);
+            total[mb * 4 + 3] = fmaf(part[mb * 4 + 3], s1, total[mb * 4 + 3]);
+        }
         bank ^= 1;
     }
 
-    __shared__ float partial[KW][512];
-#pragma unroll
-    for (int i = 0; i < 4; ++i)
-        partial[wg][i * 128 + tid] = total[i];
-    __syncthreads();
-    if (wg != 0)
-        return;
-#pragma unroll
-    for (int j = 1; j < KW; ++j) {
+    if constexpr (M_TILES == 1) {
+        __shared__ float partial[KW][512];
 #pragma unroll
         for (int i = 0; i < 4; ++i)
-            total[i] += partial[j][i * 128 + tid];
+            partial[wg][i * 128 + tid] = total[i];
+        __syncthreads();
+        if (wg != 0)
+            return;
+#pragma unroll
+        for (int j = 1; j < KW; ++j) {
+#pragma unroll
+            for (int i = 0; i < 4; ++i)
+                total[i] += partial[j][i * 128 + tid];
+        }
+    } else {
+        wg_sync128<KW>(wg);
+        float *partial_wg = reinterpret_cast<float *>(staging + wg * TILE_BYTES);
+#pragma unroll
+        for (int i = 0; i < NUM_ACC; ++i)
+            partial_wg[i * 128 + tid] = total[i];
+        __syncthreads();
+        if (wg != 0)
+            return;
+#pragma unroll
+        for (int j = 1; j < KW; ++j) {
+            const float *pj = reinterpret_cast<const float *>(staging + j * TILE_BYTES);
+#pragma unroll
+            for (int i = 0; i < NUM_ACC; ++i)
+                total[i] += pj[i * 128 + tid];
+        }
     }
-    const int r = block_n0 + rn;
-    out[m * N + r] = __float2bfloat16_rn(total[0]);
-    out[(m + 1) * N + r] = __float2bfloat16_rn(total[1]);
-    out[m * N + r + 8] = __float2bfloat16_rn(total[2]);
-    out[(m + 1) * N + r + 8] = __float2bfloat16_rn(total[3]);
+
+    const int c = block_n0 + rn;
+#pragma unroll
+    for (int mb = 0; mb < M_TILES; ++mb) {
+        const int r0 = mb * 8 + m_local;
+        if constexpr (M == M_PAD) {
+            out[static_cast<size_t>(r0) * N + c] = __float2bfloat16_rn(total[mb * 4 + 0]);
+            out[static_cast<size_t>(r0 + 1) * N + c] = __float2bfloat16_rn(total[mb * 4 + 1]);
+            out[static_cast<size_t>(r0) * N + c + 8] = __float2bfloat16_rn(total[mb * 4 + 2]);
+            out[static_cast<size_t>(r0 + 1) * N + c + 8] = __float2bfloat16_rn(total[mb * 4 + 3]);
+        } else {
+            if (r0 < M) {
+                out[static_cast<size_t>(r0) * N + c] = __float2bfloat16_rn(total[mb * 4 + 0]);
+                out[static_cast<size_t>(r0) * N + c + 8] = __float2bfloat16_rn(total[mb * 4 + 2]);
+            }
+            if (r0 + 1 < M) {
+                out[static_cast<size_t>(r0 + 1) * N + c] = __float2bfloat16_rn(total[mb * 4 + 1]);
+                out[static_cast<size_t>(r0 + 1) * N + c + 8] = __float2bfloat16_rn(total[mb * 4 + 3]);
+            }
+        }
+    }
+}
+
+template <int M, int N, int K, int KW, bool L2_128B>
+__global__ __launch_bounds__(128 * KW)
+void sm90_fp8_gemm_1d2d_small_m_wgmma_m8_impl(const uint8_t *__restrict__ a,
+                                              const float *__restrict__ sa,
+                                              const uint8_t *__restrict__ b,
+                                              const float *__restrict__ sb,
+                                              __nv_bfloat16 *__restrict__ out) {
+    static_assert(M >= 1 && M <= 8);
+    sm90_fp8_gemm_1d2d_small_m_wgmma_body<M, N, K, KW, L2_128B>(a, sa, b, sb, out);
+}
+
+template <int M, int N, int K, int KW, bool L2_128B>
+__global__ __launch_bounds__(128 * KW, (KW == 2) ? 5 : 2)
+void sm90_fp8_gemm_1d2d_small_m_wgmma_m16_impl(const uint8_t *__restrict__ a,
+                                               const float *__restrict__ sa,
+                                               const uint8_t *__restrict__ b,
+                                               const float *__restrict__ sb,
+                                               __nv_bfloat16 *__restrict__ out) {
+    static_assert(M >= 9 && M <= 16);
+    sm90_fp8_gemm_1d2d_small_m_wgmma_body<M, N, K, KW, L2_128B>(a, sa, b, sb, out);
 }
 
 } // namespace deep_gemm
